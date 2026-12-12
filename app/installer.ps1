@@ -16,7 +16,7 @@ $App      = $PSScriptRoot
 $Setup    = Join-Path $App 'setup.ps1'
 $Guard    = Join-Path $App 'guard.ps1'
 $DataDir  = Join-Path $env:ProgramData 'ClaudeVpnGuard'
-$Version  = '1.1.3'
+$Version  = '1.2.0'
 $Tmp      = Join-Path $env:TEMP ("cvg-install-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $Tmp -Force | Out-Null
 
@@ -79,6 +79,8 @@ $T = @{
 }
 $StepKeys = 'stop', 'copy', 'data', 'ip', 'firewall', 'tasks', 'shortcuts', 'register', 'start'
 $script:L = if ($Preview) { $PreviewLang } else { 'fa' }
+# an update starts in the language chosen last time
+if (-not $Preview) { try { if (([IO.File]::ReadAllText((Join-Path $env:ProgramData 'ClaudeVpnGuard\language.txt'))).Trim() -eq 'en') { $script:L = 'en' } } catch { } }
 function Tx($k) { $T[$script:L][$k] }
 
 # ---------------- look ----------------
@@ -246,7 +248,7 @@ function Start-Check {
 function Start-Install($ips) {
     Show-Page $p2; $langB.Enabled = $false
     $script:DoneSteps = @{}; Set-Lang
-    Start-Child 'setup' "`"$Setup`" -AllowedIP `"$ips`""
+    Start-Child 'setup' "`"$Setup`" -AllowedIP `"$ips`" -Language $($script:L)"
 }
 $timer = New-Object Windows.Forms.Timer; $timer.Interval = 250
 $timer.add_Tick({

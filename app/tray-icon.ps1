@@ -1,7 +1,7 @@
 ﻿# Claude VPN Guard - tray icon (runs as the normal user, no admin needed).
 # Only SHOWS what guard.ps1 decides (it reads status.json); the protection itself is in guard.ps1.
 #   green shield = Claude allowed   red shield = Claude blocked   gray shield = guard not running
-param([switch]$Preview, [string]$PreviewOut, [switch]$TestSave)
+param([switch]$Preview, [string]$PreviewOut, [switch]$TestSave, [string]$PreviewLang = 'fa')
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 # Sharp text on high-DPI screens: tell Windows this app draws at the real DPI itself
@@ -21,6 +21,19 @@ $StatusFile = Join-Path $Dir 'status.json'
 $CheckFlag  = Join-Path $Dir 'check-now.flag'
 $EventsFile = Join-Path $Dir 'events.log'
 $Launcher   = Join-Path $PSScriptRoot 'launch-claude.ps1'
+$LangFile   = Join-Path $Dir 'language.txt'   # 'fa' or 'en' (chosen in the installer or from the shield menu)
+
+# ---------- language: Persian (right to left) or English (left to right) ----------
+$script:Lang = 'fa'
+if ($Preview) { $script:Lang = $PreviewLang }
+else { try { if ((([System.IO.File]::ReadAllText($LangFile)).Trim()) -eq 'en') { $script:Lang = 'en' } } catch { } }
+$script:IsFa = $script:Lang -eq 'fa'
+function T([string]$fa, [string]$en) { if ($script:IsFa) { $fa } else { $en } }
+$RtlYes = if ($script:IsFa) { 'Yes' } else { 'No' }
+# a side ('Right'/'Left') as seen in Persian; English gets the mirror image
+function Side([string]$s) { if ($script:IsFa) { $s } elseif ($s -eq 'Right') { 'Left' } else { 'Right' } }
+function Pad([int]$l, [int]$t, [int]$r, [int]$b) { if ($script:IsFa) { New-Object System.Windows.Forms.Padding($l, $t, $r, $b) } else { New-Object System.Windows.Forms.Padding($r, $t, $l, $b) } }
+$FlowRtl = if ($script:IsFa) { 'RightToLeft' } else { 'LeftToRight' }
 
 if (-not $Preview) {
     $created = $false
@@ -37,7 +50,7 @@ if (-not $Preview) { try { [System.IO.File]::Delete($ClosedFlag) } catch { } }
 # Windows notifications decide left-to-right / right-to-left from the first letter. A line that starts
 # with "Claude" or "VPN" was laid out left-to-right and the Persian words got mixed up.
 # An invisible right-to-left mark at the start of every line fixes that.
-function ConvertTo-Rtl([string]$s) { $m = [string][char]0x200F; return (($s -split "`r?`n") | ForEach-Object { $m + $_ }) -join "`n" }
+function ConvertTo-Rtl([string]$s) { if (-not $script:IsFa) { return $s }; $m = [string][char]0x200F; return (($s -split "`r?`n") | ForEach-Object { $m + $_ }) -join "`n" }
 function Show-Toast([string]$title, [string]$text, $icon) {
     $tray.ShowBalloonTip(4000, (ConvertTo-Rtl $title), (ConvertTo-Rtl $text), $icon)
 }
@@ -93,18 +106,19 @@ $CountryNames = @{
 }
 function Get-CountryName([string]$code) {
     if (-not $code) { return '' }
+    if (-not $script:IsFa) { try { return ([System.Globalization.RegionInfo]$code).EnglishName } catch { return $code } }
     if ($CountryNames.ContainsKey($code)) { return $CountryNames[$code] }
     return $code
 }
 function Get-ReasonText($s) {
     switch ($s.Why) {
-        'ok'        { 'VPN وصله و IP درسته' }
-        'wrong'     { "IP خود VPN عوض شده: $($s.ExitIP)" }
-        'novpn'     { 'VPN وصل نیست' }
-        'split'     { "سرور Claude یه IP دیگه می‌بینه ($($s.ExitIP))" }
-        'noanswer'  { 'VPN جواب نمیده' }
-        'noallowed' { 'IP مجاز تنظیم نشده' }
-        default     { 'در حال چک کردن IP...' }
+        'ok'        { T 'VPN وصله و IP درسته' 'VPN connected, IP is correct' }
+        'wrong'     { T "IP خود VPN عوض شده: $($s.ExitIP)" "The VPN's exit IP changed: $($s.ExitIP)" }
+        'novpn'     { T 'VPN وصل نیست' 'VPN is not connected' }
+        'split'     { T "سرور Claude یه IP دیگه می‌بینه ($($s.ExitIP))" "Claude's server sees another IP ($($s.ExitIP))" }
+        'noanswer'  { T 'VPN جواب نمیده' 'The VPN is not answering' }
+        'noallowed' { T 'IP مجاز تنظیم نشده' 'No allowed IP is set' }
+        default     { T 'در حال چک کردن IP...' 'Checking the IP...' }
     }
 }
 
@@ -185,13 +199,13 @@ if (-not $Preview) {
 # ---------- tray icon + menu ----------
 $tray = New-Object System.Windows.Forms.NotifyIcon
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$menu.RightToLeft = 'Yes'
+$menu.RightToLeft = $RtlYes
 $menu.ShowCheckMargin = $false; $menu.ShowImageMargin = $true
 $menu.Padding = New-Object System.Windows.Forms.Padding(0, (S 5), 0, (S 5))
 $menu.ImageScalingSize = New-Object System.Drawing.Size((S 16), (S 16))
 # Persian font: Vazirmatn if installed, otherwise Segoe UI
 $families = (New-Object System.Drawing.Text.InstalledFontCollection).Families.Name
-if ($families -contains 'Vazirmatn') {
+if ($script:IsFa -and $families -contains 'Vazirmatn') {
     $menu.Font = New-Object System.Drawing.Font('Vazirmatn', 8.5)
     $FontTitle = if ($families -contains 'Vazirmatn Medium') { New-Object System.Drawing.Font('Vazirmatn Medium', 9) } else { New-Object System.Drawing.Font('Vazirmatn', 9, [System.Drawing.FontStyle]::Bold) }
     $FontSub   = New-Object System.Drawing.Font('Vazirmatn', 7.75)
@@ -203,7 +217,7 @@ if ($families -contains 'Vazirmatn') {
 
 function New-Label($font) {
     $l = New-Object System.Windows.Forms.ToolStripLabel
-    $l.Font = $font; $l.Margin = New-Object System.Windows.Forms.Padding((S 12), 0, (S 12), 0); $l.TextAlign = 'MiddleRight'
+    $l.Font = $font; $l.Margin = New-Object System.Windows.Forms.Padding((S 12), 0, (S 12), 0); $l.TextAlign = $(if ($script:IsFa) { 'MiddleRight' } else { 'MiddleLeft' })
     [void]$menu.Items.Add($l); return $l
 }
 $miStatus = New-Label $FontTitle          # e.g. "Claude آزاده"   (colored)
@@ -216,13 +230,15 @@ function New-Action($text) {
     $i.Padding = New-Object System.Windows.Forms.Padding(0, 0, 0, 0)
     [void]$menu.Items.Add($i); return $i
 }
-$miOpen  = New-Action 'باز کردن Claude'
-$miFull  = New-Action 'بررسی کامل'
-$miCheck = New-Action 'چک دوباره IP'
-$miSetIP = New-Action 'تغییر IP مجاز…'
-$miLog   = New-Action 'گزارش'
+$TxtCheck = T 'چک دوباره IP' 'Check IP again'
+$miOpen  = New-Action (T 'باز کردن Claude' 'Open Claude')
+$miFull  = New-Action (T 'بررسی کامل' 'Full check')
+$miCheck = New-Action $TxtCheck
+$miSetIP = New-Action (T 'تغییر IP مجاز…' 'Change allowed IP…')
+$miLog   = New-Action (T 'گزارش' 'Report')
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-$miExit  = New-Action 'بستن آیکون'
+$miLang  = New-Action (T 'English' 'فارسی')
+$miExit  = New-Action (T 'بستن آیکون' 'Close icon')
 
 function Set-MenuTheme {
     $dark = Test-DarkTheme
@@ -239,6 +255,7 @@ function Set-MenuTheme {
     $miCheck.Image = New-Glyph 'E72C' $r.Fore   # refresh
     $miSetIP.Image = New-Glyph 'E70F' $r.Fore   # edit
     $miLog.Image   = New-Glyph 'E8A5' $r.Fore   # document
+    $miLang.Image  = New-Glyph 'E774' $r.Fore   # globe
     $miExit.Image  = New-Glyph 'E711' $r.Sub    # close
 }
 Set-MenuTheme
@@ -253,13 +270,13 @@ $menu.add_Closing({ param($s, $e)
     if ($e.CloseReason -eq 'ItemClicked' -and $script:KeepOpen) { $e.Cancel = $true }
     $script:KeepOpen = $false
 })
-$menu.add_Closed({ if (-not $script:CheckReq) { $miCheck.Text = 'چک دوباره IP' } })
+$menu.add_Closed({ if (-not $script:CheckReq) { $miCheck.Text = $TxtCheck } })
 $script:CheckReq = $null; $script:CheckDone = $null
 function Start-IPCheck {
     if ($script:CheckReq) { return }
     $script:CheckReq = Get-Date; $script:CheckDone = $null
     try { [System.IO.File]::WriteAllText($CheckFlag, '1') } catch { }
-    $miCheck.Text = 'در حال چک کردن…'
+    $miCheck.Text = T 'در حال چک کردن…' 'Checking…'
     [void](Update-Tray); $checkTimer.Start()
 }
 # fast timer while a check is running (the normal one ticks every 0.5 s)
@@ -267,15 +284,23 @@ $checkTimer = New-Object System.Windows.Forms.Timer; $checkTimer.Interval = 150
 $checkTimer.add_Tick({
     [void](Update-Tray)
     if (-not $script:CheckReq -and $script:CheckDone -and ((Get-Date) - $script:CheckDone).TotalSeconds -ge 4) {
-        $miCheck.Text = 'چک دوباره IP'; $script:CheckDone = $null; $checkTimer.Stop()
+        $miCheck.Text = $TxtCheck; $script:CheckDone = $null; $checkTimer.Stop()
     }
 })
 $miLog.add_Click({ Show-LogWindow })
 $miFull.add_Click({ Show-FullCheckWindow })
 $miSetIP.add_Click({ Show-ChangeIPDialog })
+# switch the language: save it, then start a fresh copy of the shield (the guard is not touched)
+$miLang.add_Click({
+    try { [System.IO.File]::WriteAllText($LangFile, $(if ($script:IsFa) { 'en' } else { 'fa' })) } catch { return }
+    $tray.Visible = $false
+    try { $mutex.ReleaseMutex(); $mutex.Dispose() } catch { }
+    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+    [System.Windows.Forms.Application]::Exit()
+})
 $miExit.add_Click({
-    $msg = "سپر کنار ساعت بسته میشه، ولی نگهبان همچنان کار می‌کنه و از Claude محافظت می‌کنه.`r`n`r`nبرای باز کردن دوباره‌ی سپر:`r`nروی آیکون «Claude VPN Guard» روی دسکتاپ دابل‌کلیک کن (یا از منوی استارت پیداش کن).`r`n`r`nسپر بسته بشه؟"
-    $opt = [System.Windows.Forms.MessageBoxOptions]::RtlReading -bor [System.Windows.Forms.MessageBoxOptions]::RightAlign
+    $msg = T "سپر کنار ساعت بسته میشه، ولی نگهبان همچنان کار می‌کنه و از Claude محافظت می‌کنه.`r`n`r`nبرای باز کردن دوباره‌ی سپر:`r`nروی آیکون «Claude VPN Guard» روی دسکتاپ دابل‌کلیک کن (یا از منوی استارت پیداش کن).`r`n`r`nسپر بسته بشه؟" "The shield icon will close, but the guard keeps running and keeps protecting Claude.`r`n`r`nTo bring the shield back:`r`ndouble-click the ""Claude VPN Guard"" icon on the desktop (or find it in the Start menu).`r`n`r`nClose the shield?"
+    $opt = if ($script:IsFa) { [System.Windows.Forms.MessageBoxOptions]::RtlReading -bor [System.Windows.Forms.MessageBoxOptions]::RightAlign } else { [System.Windows.Forms.MessageBoxOptions]0 }
     $ans = [System.Windows.Forms.MessageBox]::Show($msg, 'Claude VPN Guard', 'YesNo', 'Information', 'Button2', $opt)
     if ($ans -ne 'Yes') { return }
     try { [System.IO.File]::WriteAllText($ClosedFlag, (Get-Date).ToString('o')) } catch { }
@@ -286,8 +311,8 @@ $tray.add_DoubleClick({ Show-LogWindow })
 
 # ---------- "change allowed IP" window ----------
 $AllowedFile = Join-Path $Dir 'allowed-exit-ips.txt'
-$FontName = if ($families -contains 'Vazirmatn') { 'Vazirmatn' } else { 'Segoe UI' }
-$FontBold = if ($families -contains 'Vazirmatn Medium') { 'Vazirmatn Medium' } elseif ($FontName -eq 'Segoe UI') { 'Segoe UI Semibold' } else { $FontName }
+$FontName = if ($script:IsFa -and $families -contains 'Vazirmatn') { 'Vazirmatn' } else { 'Segoe UI' }
+$FontBold = if ($script:IsFa -and $families -contains 'Vazirmatn Medium') { 'Vazirmatn Medium' } elseif ($FontName -eq 'Segoe UI') { 'Segoe UI Semibold' } else { $FontName }
 
 function Test-IPv4([string]$x) {
     $t = $null
@@ -296,15 +321,16 @@ function Test-IPv4([string]$x) {
 function New-FlatButton($text, $w, $back, $fore, $border) {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $text; $b.Size = New-Object System.Drawing.Size((S $w), (S 34))
-    $b.FlatStyle = 'Flat'; $b.BackColor = $back; $b.ForeColor = $fore; $b.RightToLeft = 'Yes'
+    $b.FlatStyle = 'Flat'; $b.BackColor = $back; $b.ForeColor = $fore; $b.RightToLeft = $RtlYes
     $b.FlatAppearance.BorderColor = $border; $b.FlatAppearance.BorderSize = 1
     $b.Cursor = [System.Windows.Forms.Cursors]::Hand
     return $b
 }
 # Note: with RightToLeft = Yes, Windows mirrors TextAlign, so '...Left' shows the text on the RIGHT.
+# In English RightToLeft = No, so the same '...Left' puts the text on the left, as it should.
 function New-RtlLabel($text, $font, $color) {
     $l = New-Object System.Windows.Forms.Label
-    $l.Text = $text; $l.Font = $font; $l.ForeColor = $color; $l.RightToLeft = 'Yes'; $l.AutoSize = $false
+    $l.Text = $text; $l.Font = $font; $l.ForeColor = $color; $l.RightToLeft = $RtlYes; $l.AutoSize = $false
     return $l
 }
 function Get-WindowColors($dark) {
@@ -342,9 +368,9 @@ function New-IPDialog($status) {
     $script:D = @{ Status = $status; Form = $f }
     $inner = $W - 40
 
-    $title = New-RtlLabel 'IP مجاز برای Claude' (New-Object System.Drawing.Font($FontBold, 12)) $r.Fore
+    $title = New-RtlLabel (T 'IP مجاز برای Claude' 'Allowed IP for Claude') (New-Object System.Drawing.Font($FontBold, 12)) $r.Fore
     $title.SetBounds((S 20), (S 14), (S $inner), (S 30)); $title.TextAlign = 'MiddleLeft'
-    $hint = New-RtlLabel 'Claude فقط با این IP کار می‌کنه. برای چند IP، با کاما جدا کن.' (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
+    $hint = New-RtlLabel (T 'Claude فقط با این IP کار می‌کنه. برای چند IP، با کاما جدا کن.' 'Claude works only with this IP. Use commas for more.') (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
     $hint.SetBounds((S 20), (S 46), (S $inner), (S 24)); $hint.TextAlign = 'MiddleLeft'
 
     $box = New-Object System.Windows.Forms.TextBox
@@ -353,16 +379,16 @@ function New-IPDialog($status) {
     $box.SetBounds((S 20), (S 78), (S $inner), (S 30))
     $box.Text = if ($status.Allowed) { @($status.Allowed) -join ', ' } else { '' }
 
-    $curIP = if ($status.ExitIP) { $status.ExitIP } else { 'نامعلوم (VPN وصل نیست)' }
-    $cur = New-RtlLabel "IP فعلی: $curIP" (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
+    $curIP = if ($status.ExitIP) { $status.ExitIP } else { T 'نامعلوم (VPN وصل نیست)' 'unknown (VPN not connected)' }
+    $cur = New-RtlLabel (T "IP فعلی: $curIP" "Current IP: $curIP") (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
     $cur.SetBounds((S 20), (S 116), (S $inner), (S 24)); $cur.TextAlign = 'MiddleLeft'
     $err = New-RtlLabel '' (New-Object System.Drawing.Font($FontName, 8.75)) $c.Err
     $err.SetBounds((S 20), (S 142), (S $inner), (S 24)); $err.TextAlign = 'MiddleLeft'
 
     # buttons, right to left: Save | Use current IP | Cancel
-    $save   = New-FlatButton 'ذخیره' 100 $c.Accent $c.AccentFore $c.Accent
-    $useCur = New-FlatButton 'همین IP فعلی' 124 $c.Btn $r.Fore $r.Border
-    $cancel = New-FlatButton 'انصراف' 92 $c.Btn $r.Fore $r.Border
+    $save   = New-FlatButton (T 'ذخیره' 'Save') 100 $c.Accent $c.AccentFore $c.Accent
+    $useCur = New-FlatButton (T 'همین IP فعلی' 'Use current IP') 124 $c.Btn $r.Fore $r.Border
+    $cancel = New-FlatButton (T 'انصراف' 'Cancel') 92 $c.Btn $r.Fore $r.Border
     $x = $W - 20; $y = S 184
     foreach ($b in $save, $useCur, $cancel) { $x -= $b.Width / $Scale; $b.Location = New-Object System.Drawing.Point((S $x), $y); $x -= 8 }
     $useCur.Enabled = [bool]$status.ExitIP
@@ -373,13 +399,13 @@ function New-IPDialog($status) {
         $box = $script:D.Box; $err = $script:D.Err
         $list = @($box.Text -split '[,;،\s]+' | Where-Object { $_ })
         $bad = @($list | Where-Object { -not (Test-IPv4 $_) })
-        if ($list.Count -eq 0) { $err.Text = 'حداقل یه IP بنویس.'; return }
-        if ($bad.Count -gt 0)  { $err.Text = "این IP درست نیست: $($bad[0])"; return }
+        if ($list.Count -eq 0) { $err.Text = T 'حداقل یه IP بنویس.' 'Enter at least one IP.'; return }
+        if ($bad.Count -gt 0)  { $err.Text = T "این IP درست نیست: $($bad[0])" "This is not a valid IP: $($bad[0])"; return }
         try { [System.IO.File]::WriteAllLines($AllowedFile, [string[]]$list) }
-        catch { $err.Text = 'ذخیره نشد (دسترسی به فایل نیست).'; return }
+        catch { $err.Text = T 'ذخیره نشد (دسترسی به فایل نیست).' 'Could not save (no access to the file).'; return }
         try { [System.IO.File]::WriteAllText($CheckFlag, '1') } catch { }
         try { [System.IO.File]::AppendAllText($EventsFile, ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + "  IP مجاز عوض شد (از منوی آیکون): $($list -join '، ')`r`n")) } catch { }
-        Show-Toast 'IP مجاز ذخیره شد' ($list -join '، ') 'Info'
+        Show-Toast (T 'IP مجاز ذخیره شد' 'Allowed IP saved') ($list -join (T '، ' ', ')) 'Info'
         $script:D.Form.Close()
     })
     $f.AcceptButton = $save; $f.CancelButton = $cancel
@@ -397,81 +423,91 @@ function Show-ChangeIPDialog {
 # ---------- "full check" window: every protection layer, checked right now by the guard ----------
 $FullFile = Join-Path $Dir 'fullcheck.json'
 $FullFlag = Join-Path $Dir 'full-check.flag'
+$TxtLayersNow = T 'همه‌ی لایه‌های محافظت، همین الان' 'Every protection layer, right now'
+$TxtCopyReport = T 'کپی گزارش' 'Copy report'
 
-# fullcheck.json -> rows (State: ok | warn | fail | off), Persian text
+# fullcheck.json -> rows (State: ok | warn | fail | off), in the shield's language
 function Get-FullCheckRows($r) {
     $rows = New-Object System.Collections.ArrayList
     function Add-Row($state, $title, $detail) { [void]$rows.Add(@{ State = $state; Title = $title; Detail = $detail }) }
+    $sep = T '، ' ', '
     $allowed = @($r.allowed)
-    $allowedTxt = if ($allowed.Count) { $allowed -join '، ' } else { 'تنظیم نشده' }
+    $allowedTxt = if ($allowed.Count) { $allowed -join $sep } else { T 'تنظیم نشده' 'not set' }
 
     # 1) guard
-    if ($r.admin) { Add-Row 'ok' 'نگهبان' 'روشنه و هر ۰٫۱ ثانیه شبکه رو نگاه می‌کنه.' }
-    else { Add-Row 'warn' 'نگهبان' 'روشنه، ولی بدون دسترسی مدیر کار می‌کنه و دیوار فایروال رو نمی‌تونه به‌روز کنه.' }
+    $tGuard = T 'نگهبان' 'Guard'
+    if ($r.admin) { Add-Row 'ok' $tGuard (T 'روشنه و هر ۰٫۱ ثانیه شبکه رو نگاه می‌کنه.' 'Running, and watching the network every 0.1 s.') }
+    else { Add-Row 'warn' $tGuard (T 'روشنه، ولی بدون دسترسی مدیر کار می‌کنه و دیوار فایروال رو نمی‌تونه به‌روز کنه.' 'Running without admin rights, so it cannot update the firewall.') }
 
     # 2) VPN
     if ($r.vpn) {
         # Happ "Mixed" = TUN tunnel and system proxy at the same time
-        $how = if ($r.proxyOn -and $r.tunnel) { "حالت ترکیبی: هم تونل TUN ($($r.route)) و هم پراکسی $($r.proxy)" }
-               elseif ($r.tunnel) { "از راه تونل TUN ($($r.route))" }
-               elseif ($r.proxyOn) { "فقط از راه پراکسی $($r.proxy)" } else { '' }
-        Add-Row 'ok' 'VPN' "وصله · $how"
-    } else { Add-Row 'fail' 'VPN' 'وصل نیست. تا وصل نشه، Claude مسدود می‌مونه.' }
+        $how = if ($r.proxyOn -and $r.tunnel) { T "حالت ترکیبی: هم تونل TUN ($($r.route)) و هم پراکسی $($r.proxy)" "mixed mode: TUN tunnel ($($r.route)) and proxy $($r.proxy)" }
+               elseif ($r.tunnel) { T "از راه تونل TUN ($($r.route))" "through a TUN tunnel ($($r.route))" }
+               elseif ($r.proxyOn) { T "فقط از راه پراکسی $($r.proxy)" "through the proxy $($r.proxy) only" } else { '' }
+        Add-Row 'ok' 'VPN' (T "وصله · $how" "Connected · $how")
+    } else { Add-Row 'fail' 'VPN' (T 'وصل نیست. تا وصل نشه، Claude مسدود می‌مونه.' 'Not connected. Claude stays blocked until it is.') }
 
     # 3) exit IP from 4 separate services
+    $tExit = T 'IP خود VPN' "The VPN's exit IP"
     $svc = @($r.services); $ans = @($svc | Where-Object { $_.ip })
     $bad = @($ans | Where-Object { $allowed -notcontains $_.ip } | ForEach-Object { $_.ip } | Sort-Object -Unique)
     $ipsSeen = @($ans | ForEach-Object { $_.ip } | Sort-Object -Unique)
-    if (-not $r.vpn) { Add-Row 'off' 'IP خود VPN' 'چک نشد، چون VPN وصل نیست.' }
-    elseif ($ans.Count -eq 0) { Add-Row 'warn' 'IP خود VPN' 'هیچ‌کدوم از ۴ سرویس جواب ندادن. VPN احتمالاً گیر کرده.' }
-    elseif ($bad.Count) { Add-Row 'fail' 'IP خود VPN' "IP خود VPN عوض شده: $($bad -join '، ') · مجاز: $allowedTxt" }
-    else { Add-Row 'ok' 'IP خود VPN' "$($ans.Count) سرویس جدا از هم، همه همین IP رو دیدن: $($ipsSeen -join '، ')" }
+    if (-not $r.vpn) { Add-Row 'off' $tExit (T 'چک نشد، چون VPN وصل نیست.' 'Not checked, because the VPN is not connected.') }
+    elseif ($ans.Count -eq 0) { Add-Row 'warn' $tExit (T 'هیچ‌کدوم از ۴ سرویس جواب ندادن. VPN احتمالاً گیر کرده.' 'None of the 4 services answered. The VPN is probably stuck.') }
+    elseif ($bad.Count) { Add-Row 'fail' $tExit (T "IP خود VPN عوض شده: $($bad -join $sep) · مجاز: $allowedTxt" "The VPN's exit IP changed: $($bad -join $sep) · allowed: $allowedTxt") }
+    else { Add-Row 'ok' $tExit (T "$($ans.Count) سرویس جدا از هم، همه همین IP رو دیدن: $($ipsSeen -join $sep)" "$($ans.Count) separate services all saw the same IP: $($ipsSeen -join $sep)") }
 
     # 4) what Claude's own servers see
+    $tSees = T 'IP ای که سرور Claude می‌بینه' "The IP Claude's servers see"
     $cl = @($r.claude); $clAns = @($cl | Where-Object { $_.ip })
     $clBad = @($clAns | Where-Object { $allowed -notcontains $_.ip } | ForEach-Object { $_.ip } | Sort-Object -Unique)
-    if (-not $r.vpn) { Add-Row 'off' 'IP ای که سرور Claude می‌بینه' 'چک نشد، چون VPN وصل نیست.' }
-    elseif (-not $r.claudeAsked) { Add-Row 'off' 'IP ای که سرور Claude می‌بینه' 'عمداً پرسیده نشد، چون IP خود VPN درست نبود (Claude نباید IP دیگه‌ای ببینه).' }
-    elseif ($clAns.Count -eq 0) { Add-Row 'warn' 'IP ای که سرور Claude می‌بینه' 'سرورهای Claude جواب ندادن.' }
-    elseif ($clBad.Count) { Add-Row 'fail' 'IP ای که سرور Claude می‌بینه' "سرور Claude یه IP دیگه می‌بینه: $($clBad -join '، ')" }
-    else { Add-Row 'ok' 'IP ای که سرور Claude می‌بینه' "خود سرورهای Claude هم همین رو می‌بینن: $(@($clAns | ForEach-Object { $_.ip } | Sort-Object -Unique) -join '، ')" }
+    if (-not $r.vpn) { Add-Row 'off' $tSees (T 'چک نشد، چون VPN وصل نیست.' 'Not checked, because the VPN is not connected.') }
+    elseif (-not $r.claudeAsked) { Add-Row 'off' $tSees (T 'عمداً پرسیده نشد، چون IP خود VPN درست نبود (Claude نباید IP دیگه‌ای ببینه).' "Not asked on purpose: the VPN's IP was wrong, and Claude must never see it.") }
+    elseif ($clAns.Count -eq 0) { Add-Row 'warn' $tSees (T 'سرورهای Claude جواب ندادن.' "Claude's servers did not answer.") }
+    elseif ($clBad.Count) { Add-Row 'fail' $tSees (T "سرور Claude یه IP دیگه می‌بینه: $($clBad -join $sep)" "Claude's server sees another IP: $($clBad -join $sep)") }
+    else { $seen = @($clAns | ForEach-Object { $_.ip } | Sort-Object -Unique) -join $sep
+           Add-Row 'ok' $tSees (T "خود سرورهای Claude هم همین رو می‌بینن: $seen" "Claude's own servers see the same: $seen") }
 
     # 5) country (Claude's answer first, otherwise Cloudflare's)
+    $tCountry = T 'کشور' 'Country'
     $loc = @($clAns | Where-Object { $_.loc } | ForEach-Object { $_.loc })[0]
     if (-not $loc -and $r.country -and $r.claudeAsked) { $loc = $r.country }
-    if ($loc) { Add-Row 'ok' 'کشور' "Claude تو رو در $(Get-CountryName $loc) می‌بینه ($loc)." }
-    elseif ($r.country) { Add-Row 'off' 'کشور' "این IP مال کشور $(Get-CountryName $r.country) است. ولی Claude نمی‌بینه‌ش، چون مسدوده." }
-    elseif ($r.vpn) { Add-Row 'off' 'کشور' 'معلوم نشد (سرور جواب نداد).' }
-    else { Add-Row 'off' 'کشور' 'چک نشد، چون VPN وصل نیست.' }
+    if ($loc) { Add-Row 'ok' $tCountry (T "Claude تو رو در $(Get-CountryName $loc) می‌بینه ($loc)." "Claude sees you in $(Get-CountryName $loc) ($loc).") }
+    elseif ($r.country) { Add-Row 'off' $tCountry (T "این IP مال کشور $(Get-CountryName $r.country) است. ولی Claude نمی‌بینه‌ش، چون مسدوده." "This IP is in $(Get-CountryName $r.country), but Claude does not see it (blocked).") }
+    elseif ($r.vpn) { Add-Row 'off' $tCountry (T 'معلوم نشد (سرور جواب نداد).' 'Unknown (the server did not answer).') }
+    else { Add-Row 'off' $tCountry (T 'چک نشد، چون VPN وصل نیست.' 'Not checked, because the VPN is not connected.') }
 
     # 6) firewall wall
-    if ($r.fwPrograms -gt 0 -and $r.fwSites) { Add-Row 'ok' 'دیوار فایروال' "روشنه · Claude بیرون از VPN هیچ راهی به اینترنت نداره ($($r.fwPrograms + 1) قانون)." }
-    elseif ($r.fwPrograms -gt 0 -or $r.fwSites) { Add-Row 'warn' 'دیوار فایروال' 'ناقصه. نگهبان چند ثانیه‌ی دیگه خودش درستش می‌کنه؛ دوباره بررسی کن.' }
-    else { Add-Row 'fail' 'دیوار فایروال' 'خاموشه! برنامه رو دوباره نصب کن.' }
+    $tWall = T 'دیوار فایروال' 'Firewall wall'
+    if ($r.fwPrograms -gt 0 -and $r.fwSites) { Add-Row 'ok' $tWall (T "روشنه · Claude بیرون از VPN هیچ راهی به اینترنت نداره ($($r.fwPrograms + 1) قانون)." "On · outside the VPN, Claude has no way to the internet ($($r.fwPrograms + 1) rules).") }
+    elseif ($r.fwPrograms -gt 0 -or $r.fwSites) { Add-Row 'warn' $tWall (T 'ناقصه. نگهبان چند ثانیه‌ی دیگه خودش درستش می‌کنه؛ دوباره بررسی کن.' 'Incomplete. The guard fixes it in a few seconds; check again.') }
+    else { Add-Row 'fail' $tWall (T 'خاموشه! برنامه رو دوباره نصب کن.' 'Off! Install the program again.') }
 
     # 7) DNS
-    if ($r.dns -gt 0) { Add-Row 'ok' 'DNS امن' 'اسم سایت‌های Claude فقط از داخل VPN پرسیده میشه، نه از اینترنت ایران.' }
-    else { Add-Row 'warn' 'DNS امن' 'فعال نیست. نگهبان خودش دوباره فعالش می‌کنه؛ اگه موند، برنامه رو دوباره نصب کن.' }
+    $tDns = T 'DNS امن' 'Safe DNS'
+    if ($r.dns -gt 0) { Add-Row 'ok' $tDns (T 'اسم سایت‌های Claude فقط از داخل VPN پرسیده میشه، نه از اینترنت ایران.' "Claude's addresses are looked up only through the VPN.") }
+    else { Add-Row 'warn' $tDns (T 'فعال نیست. نگهبان خودش دوباره فعالش می‌کنه؛ اگه موند، برنامه رو دوباره نصب کن.' 'Not active. The guard turns it back on; if not, reinstall.') }
 
     # 8) IPv6
-    if (-not $r.ipv6) { Add-Row 'ok' 'IPv6' 'کارت شبکه‌ات IPv6 نداره، پس از این راه نشتی نیست.' }
-    elseif ($r.fwPrograms -gt 0) { Add-Row 'ok' 'IPv6' 'کارت شبکه IPv6 داره، ولی دیوار فایروال راهش رو به Claude بسته.' }
-    else { Add-Row 'warn' 'IPv6' 'کارت شبکه IPv6 داره و دیوار فایروال روشن نیست.' }
+    if (-not $r.ipv6) { Add-Row 'ok' 'IPv6' (T 'کارت شبکه‌ات IPv6 نداره، پس از این راه نشتی نیست.' 'Your network adapter has no IPv6, so nothing can leak this way.') }
+    elseif ($r.fwPrograms -gt 0) { Add-Row 'ok' 'IPv6' (T 'کارت شبکه IPv6 داره، ولی دیوار فایروال راهش رو به Claude بسته.' 'Your adapter has IPv6, but the firewall closes that way to Claude.') }
+    else { Add-Row 'warn' 'IPv6' (T 'کارت شبکه IPv6 داره و دیوار فایروال روشن نیست.' 'Your adapter has IPv6 and the firewall wall is not on.') }
 
     # 9) Claude itself
-    if ($r.allowedNow) { Add-Row 'ok' 'Claude' $(if ($r.claudeRunning) { 'بازه و آزاده.' } else { 'آزاده (الان بسته‌ست).' }) }
-    else { Add-Row 'warn' 'Claude' 'مسدوده تا VPN با IP مجاز برگرده. این یعنی نگهبان درست کار کرده.' }
+    if ($r.allowedNow) { Add-Row 'ok' 'Claude' $(if ($r.claudeRunning) { T 'بازه و آزاده.' 'Open and allowed.' } else { T 'آزاده (الان بسته‌ست).' 'Allowed (not open right now).' }) }
+    else { Add-Row 'warn' 'Claude' (T 'مسدوده تا VPN با IP مجاز برگرده. این یعنی نگهبان درست کار کرده.' 'Blocked until the VPN is back with the allowed IP. The guard did its job.') }
     return ,$rows
 }
 function Get-FullCheckSummary($r, $rows) {
     $fail = @($rows | Where-Object { $_.State -eq 'fail' }).Count
     $warn = @($rows | Where-Object { $_.State -eq 'warn' }).Count
-    if ($r.netChanged) { return @{ State = 'warn'; Title = 'شبکه وسط بررسی عوض شد'; Detail = 'یه بار دیگه «بررسی دوباره» رو بزن.' } }
-    if ($fail) { return @{ State = 'fail'; Title = 'یه مشکل پیدا شد'; Detail = 'تا درست نشه، نگهبان Claude رو مسدود نگه می‌داره. ردیف قرمز رو ببین.' } }
-    if ($warn) { return @{ State = 'warn'; Title = 'چند نکته هست'; Detail = 'ردیف‌های نارنجی رو ببین. تا وقتی IP درست نباشه، Claude مسدود می‌مونه.' } }
+    if ($r.netChanged) { return @{ State = 'warn'; Title = (T 'شبکه وسط بررسی عوض شد' 'The network changed during the check'); Detail = (T 'یه بار دیگه «بررسی دوباره» رو بزن.' 'Press "Check again" once more.') } }
+    if ($fail) { return @{ State = 'fail'; Title = (T 'یه مشکل پیدا شد' 'A problem was found'); Detail = (T 'تا درست نشه، نگهبان Claude رو مسدود نگه می‌داره. ردیف قرمز رو ببین.' 'Claude stays blocked until it is fixed. See the red row.') } }
+    if ($warn) { return @{ State = 'warn'; Title = (T 'چند نکته هست' 'A few things to note'); Detail = (T 'ردیف‌های نارنجی رو ببین. تا وقتی IP درست نباشه، Claude مسدود می‌مونه.' 'See the orange rows. Claude stays blocked while the IP is wrong.') } }
     $loc = @(@($r.claude) | Where-Object { $_.loc } | ForEach-Object { $_.loc })[0]; if (-not $loc) { $loc = $r.country }
-    $where = if ($loc) { " و از $(Get-CountryName $loc)" } else { '' }
-    return @{ State = 'ok'; Title = 'همه‌چیز درسته'; Detail = "Claude فقط با IP مجاز$where وصل میشه و هیچ راه فرعی‌ای باز نیست." }
+    $where = if ($loc) { T " و از $(Get-CountryName $loc)" ", from $(Get-CountryName $loc)" } else { '' }
+    return @{ State = 'ok'; Title = (T 'همه‌چیز درسته' 'Everything is right'); Detail = (T "Claude فقط با IP مجاز$where وصل میشه و هیچ راه فرعی‌ای باز نیست." "Claude connects only with the allowed IP$where.") }
 }
 function New-StatusImage($state, $colors, $px) {
     $n = S $px; $b = New-Object System.Drawing.Bitmap $n, $n
@@ -499,16 +535,16 @@ function Get-StateColors($dark, $r) {
 function New-FullCheckWindow {
     $dark = Test-DarkTheme; $c = Get-WindowColors $dark; $r = $c.R
     $W = 500
-    $f = New-GuardForm 'بررسی کامل — Claude VPN Guard' $W 700 $dark $c
+    $f = New-GuardForm (T 'بررسی کامل — Claude VPN Guard' 'Full check — Claude VPN Guard') $W 700 $dark $c
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $true
     $script:FC = @{ Form = $f; C = $c; Dark = $dark; States = (Get-StateColors $dark $r); Requested = [DateTime]::MinValue; Data = $null; Rows = $null }
 
     # header
     $head = New-Object System.Windows.Forms.Panel; $head.Dock = 'Top'; $head.Height = S 66; $head.BackColor = $r.Back
     $head.Padding = New-Object System.Windows.Forms.Padding((S 18), (S 10), (S 18), 0)
-    $t1 = New-RtlLabel 'بررسی کامل' (New-Object System.Drawing.Font($FontBold, 15)) $r.Fore
+    $t1 = New-RtlLabel (T 'بررسی کامل' 'Full check') (New-Object System.Drawing.Font($FontBold, 15)) $r.Fore
     $t1.Dock = 'Top'; $t1.Height = S 32; $t1.TextAlign = 'MiddleLeft'
-    $t2 = New-RtlLabel 'همه‌ی لایه‌های محافظت، همین الان' (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
+    $t2 = New-RtlLabel $TxtLayersNow (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
     $t2.Dock = 'Top'; $t2.Height = S 22; $t2.TextAlign = 'MiddleLeft'
     $head.Controls.Add($t2); $head.Controls.Add($t1)
     $script:FC.Time = $t2
@@ -517,8 +553,8 @@ function New-FullCheckWindow {
     $banWrap = New-Object System.Windows.Forms.Panel; $banWrap.Dock = 'Top'; $banWrap.Height = S 82; $banWrap.BackColor = $r.Back
     $banWrap.Padding = New-Object System.Windows.Forms.Padding((S 18), (S 6), (S 18), (S 8))
     $ban = New-Object System.Windows.Forms.Panel; $ban.Dock = 'Fill'; $ban.BackColor = $c.Card
-    $ban.Padding = New-Object System.Windows.Forms.Padding((S 12), (S 8), (S 10), (S 8))
-    $banPic = New-Object System.Windows.Forms.PictureBox; $banPic.Dock = 'Right'; $banPic.Width = S 46; $banPic.SizeMode = 'CenterImage'; $banPic.BackColor = $c.Card
+    $ban.Padding = Pad (S 12) (S 8) (S 10) (S 8)
+    $banPic = New-Object System.Windows.Forms.PictureBox; $banPic.Dock = Side 'Right'; $banPic.Width = S 46; $banPic.SizeMode = 'CenterImage'; $banPic.BackColor = $c.Card
     $banText = New-Object System.Windows.Forms.Panel; $banText.Dock = 'Fill'; $banText.BackColor = $c.Card
     $banT = New-RtlLabel '' (New-Object System.Drawing.Font($FontBold, 11.5)) $r.Fore
     $banT.Dock = 'Top'; $banT.Height = S 28; $banT.TextAlign = 'MiddleLeft'; $banT.BackColor = $c.Card
@@ -539,9 +575,9 @@ function New-FullCheckWindow {
     $bottom = New-Object System.Windows.Forms.FlowLayoutPanel; $bottom.Dock = 'Bottom'; $bottom.Height = S 58
     $bottom.FlowDirection = 'RightToLeft'; $bottom.WrapContents = $false; $bottom.BackColor = $r.Back
     $bottom.Padding = New-Object System.Windows.Forms.Padding((S 12), (S 12), (S 14), (S 10))
-    $close = New-FlatButton 'بستن' 96 $c.Accent $c.AccentFore $c.Accent
-    $again = New-FlatButton 'بررسی دوباره' 120 $c.Btn $r.Fore $r.Border
-    $copy  = New-FlatButton 'کپی گزارش' 108 $c.Btn $r.Fore $r.Border
+    $close = New-FlatButton (T 'بستن' 'Close') 96 $c.Accent $c.AccentFore $c.Accent
+    $again = New-FlatButton (T 'بررسی دوباره' 'Check again') 120 $c.Btn $r.Fore $r.Border
+    $copy  = New-FlatButton $TxtCopyReport 108 $c.Btn $r.Fore $r.Border
     foreach ($b in $close, $again, $copy) { $b.Margin = New-Object System.Windows.Forms.Padding((S 4), 0, (S 4), 0) }
     $close.add_Click({ $script:FC.Form.Close() })
     $again.add_Click({ Start-FullCheck })
@@ -566,12 +602,12 @@ function Start-FullCheck {
     $F = $script:FC
     $F.List.Controls.Clear(); $F.Data = $null; $F.Rows = $null
     $F.Again.Enabled = $false; $F.Copy.Enabled = $false
-    $F.Time.Text = 'همه‌ی لایه‌های محافظت، همین الان'
+    $F.Time.Text = $TxtLayersNow
     if ((Get-GuardStatus).State -eq 'off') {
-        Set-FullBanner 'fail' 'نگهبان روشن نیست' 'Claude محافظت نمیشه. کامپیوتر رو ری‌استارت کن.'
+        Set-FullBanner 'fail' (T 'نگهبان روشن نیست' 'The guard is not running') (T 'Claude محافظت نمیشه. کامپیوتر رو ری‌استارت کن.' 'Claude is not protected. Restart the computer.')
         $F.Again.Enabled = $true; $F.Requested = [DateTime]::MinValue; return
     }
-    Set-FullBanner 'off' 'در حال بررسی…' 'چند ثانیه صبر کن. نگهبان داره همه‌چیز رو از داخل VPN چک می‌کنه.'
+    Set-FullBanner 'off' (T 'در حال بررسی…' 'Checking…') (T 'چند ثانیه صبر کن. نگهبان داره همه‌چیز رو از داخل VPN چک می‌کنه.' 'Wait a few seconds. The guard is checking everything through the VPN.')
     $F.Requested = Get-Date
     try { [System.IO.File]::WriteAllText($FullFlag, '1') } catch { }
 }
@@ -582,11 +618,11 @@ function Watch-FullCheck {
     if ($fresh) {
         $F.Requested = [DateTime]::MinValue
         try { $data = [System.IO.File]::ReadAllText($FullFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $data = $null }
-        if ($data) { Show-FullCheckResult $data } else { Set-FullBanner 'warn' 'نتیجه خونده نشد' 'یه بار دیگه «بررسی دوباره» رو بزن.' }
+        if ($data) { Show-FullCheckResult $data } else { Set-FullBanner 'warn' (T 'نتیجه خونده نشد' 'Could not read the result') (T 'یه بار دیگه «بررسی دوباره» رو بزن.' 'Press "Check again" once more.') }
         $F.Again.Enabled = $true
     } elseif (((Get-Date) - $F.Requested).TotalSeconds -gt 25) {
         $F.Requested = [DateTime]::MinValue
-        Set-FullBanner 'warn' 'نگهبان جواب نداد' 'یه بار دیگه امتحان کن. اگه درست نشد، کامپیوتر رو ری‌استارت کن.'
+        Set-FullBanner 'warn' (T 'نگهبان جواب نداد' 'The guard did not answer') (T 'یه بار دیگه امتحان کن. اگه درست نشد، کامپیوتر رو ری‌استارت کن.' 'Try once more. If that does not help, restart the computer.')
         $F.Again.Enabled = $true
     }
 }
@@ -594,16 +630,16 @@ function Show-FullCheckResult($data) {
     $F = $script:FC; $c = $F.C; $r = $c.R
     $rows = Get-FullCheckRows $data; $sum = Get-FullCheckSummary $data $rows
     $F.Data = $data; $F.Rows = $rows; $F.Sum = $sum
-    try { $F.Time.Text = "بررسی شده در ساعت $(([DateTime]::Parse($data.time)).ToString('HH:mm:ss'))" } catch { }
+    try { $hh = ([DateTime]::Parse($data.time)).ToString('HH:mm:ss'); $F.Time.Text = T "بررسی شده در ساعت $hh" "Checked at $hh" } catch { }
     Set-FullBanner $sum.State $sum.Title $sum.Detail
     $F.List.SuspendLayout(); $F.List.Controls.Clear()
     $fontT = New-Object System.Drawing.Font($FontBold, 9.5); $fontD = New-Object System.Drawing.Font($FontName, 8.5)
     for ($i = $rows.Count - 1; $i -ge 0; $i--) {   # Dock=Top: last added sits on top
         $row = $rows[$i]
         $p = New-Object System.Windows.Forms.Panel; $p.Dock = 'Top'; $p.Height = S 50; $p.BackColor = $r.Back
-        $pic = New-Object System.Windows.Forms.PictureBox; $pic.Dock = 'Right'; $pic.Width = S 36; $pic.SizeMode = 'CenterImage'
+        $pic = New-Object System.Windows.Forms.PictureBox; $pic.Dock = Side 'Right'; $pic.Width = S 36; $pic.SizeMode = 'CenterImage'
         $pic.Image = New-StatusImage $row.State $F.States 22; $pic.BackColor = $r.Back
-        $tx = New-Object System.Windows.Forms.Panel; $tx.Dock = 'Fill'; $tx.BackColor = $r.Back; $tx.Padding = New-Object System.Windows.Forms.Padding(0, (S 5), (S 6), 0)
+        $tx = New-Object System.Windows.Forms.Panel; $tx.Dock = 'Fill'; $tx.BackColor = $r.Back; $tx.Padding = Pad 0 (S 5) (S 6) 0
         $lt = New-RtlLabel $row.Title $fontT $r.Fore; $lt.Dock = 'Top'; $lt.Height = S 21; $lt.TextAlign = 'MiddleLeft'
         $ld = New-RtlLabel $row.Detail $fontD $(if ($row.State -eq 'fail') { $F.States.fail } else { $r.Sub }); $ld.Dock = 'Fill'; $ld.TextAlign = 'TopLeft'
         $tx.Controls.Add($ld); $tx.Controls.Add($lt)
@@ -615,16 +651,17 @@ function Show-FullCheckResult($data) {
 }
 function Get-FullCheckText {
     $F = $script:FC; if (-not $F.Rows) { return '' }
-    $mark = @{ ok = '[درست]'; warn = '[نکته]'; fail = '[مشکل]'; off = '[چک نشد]' }
-    $lines = @("Claude VPN Guard — بررسی کامل — $(([DateTime]::Parse($F.Data.time)).ToString('yyyy-MM-dd HH:mm:ss'))", "نتیجه: $($F.Sum.Title)", ('-' * 50))
+    $mark = if ($script:IsFa) { @{ ok = '[درست]'; warn = '[نکته]'; fail = '[مشکل]'; off = '[چک نشد]' } } else { @{ ok = '[OK]'; warn = '[NOTE]'; fail = '[PROBLEM]'; off = '[NOT CHECKED]' } }
+    $when = ([DateTime]::Parse($F.Data.time)).ToString('yyyy-MM-dd HH:mm:ss')
+    $lines = @((T "Claude VPN Guard — بررسی کامل — $when" "Claude VPN Guard — Full check — $when"), (T "نتیجه: $($F.Sum.Title)" "Result: $($F.Sum.Title)"), ('-' * 50))
     $lines += @($F.Rows | ForEach-Object { "$($mark[$_.State]) $($_.Title): $($_.Detail)" })
     return ($lines -join "`r`n")
 }
 function Copy-FullCheck {
     $t = Get-FullCheckText
-    if ($t) { [System.Windows.Forms.Clipboard]::SetText($t); $script:FC.Copy.Text = 'کپی شد ✓'
+    if ($t) { [System.Windows.Forms.Clipboard]::SetText($t); $script:FC.Copy.Text = T 'کپی شد ✓' 'Copied ✓'
         $ct = New-Object System.Windows.Forms.Timer; $ct.Interval = 1500
-        $ct.add_Tick({ param($s, $e) $s.Stop(); $s.Dispose(); if (-not $script:FC.Form.IsDisposed) { $script:FC.Copy.Text = 'کپی گزارش' } }); $ct.Start() }
+        $ct.add_Tick({ param($s, $e) $s.Stop(); $s.Dispose(); if (-not $script:FC.Form.IsDisposed) { $script:FC.Copy.Text = $TxtCopyReport } }); $ct.Start() }
 }
 function Show-FullCheckWindow {
     if ($script:FC -and $script:FC.Form -and -not $script:FC.Form.IsDisposed) { $script:FC.Form.Activate(); return }
@@ -654,6 +691,40 @@ function Convert-OldEvent([string]$m) {
     foreach ($r in $rules) { if ($m -match $r[0]) { return ($m -replace $r[0], $r[1]) } }
     return $m
 }
+# The guard always writes events.log in Persian (one format, so statistics never break).
+# In English the shield translates each line just for showing, copying and saving.
+$EventPhrasesEn = @(
+    @('آدرس جدید Claude پیدا و بیرون از VPN مسدود شد', 'New Claude address found and blocked outside the VPN'),
+    @('اینترنت یا VPN (.+?) قطع بود و با همون IP برگشت', 'the internet or VPN was down for $1, back with the same IP'),
+    @('(\d+) دقیقه و (\d+) ثانیه', '$1 min $2 s'),
+    @('(\d+) ثانیه', '$1 s'),
+    @('(\d+) برنامه، در (\d+) میلی‌ثانیه', '$1 apps, in $2 ms'),
+    @('Claude آزاد شد', 'Claude allowed'),
+    @('Claude مسدود موند', 'Claude kept blocked'),
+    @('Claude بسته شد', 'Claude closed'),
+    @('Claude مسدود شد', 'Claude blocked'),
+    @('Claude باز موند', 'Claude stayed open'),
+    @('IP درسته', 'IP is correct'),
+    @('IP خود VPN عوض شده?', "the VPN's exit IP changed"),
+    @('سرور Claude یه IP دیگه می‌بینه', "Claude's server sees another IP"),
+    @('VPN جواب نمیده', 'the VPN is not answering'),
+    @('VPN وصل نیست', 'the VPN is not connected'),
+    @('VPN قطع شد', 'the VPN dropped'),
+    @('شبکه یا سرور VPN عوض شد', 'the network or VPN server changed'),
+    @('IP مجاز تنظیم نشده', 'no allowed IP is set'),
+    @('IP مجاز عوض شد \(از منوی آیکون\)', 'Allowed IP changed (from the shield menu)'),
+    @('IP مجاز عوض شد', 'Allowed IP changed'),
+    @('IP مجاز اضافه شد', 'Allowed IP added'),
+    @('نگهبان روشن شد', 'Guard started'),
+    @('IP مجاز:', 'allowed IP:'),
+    @('مجاز:', 'allowed:'),
+    @('،', ',')
+)
+function Get-EventShow([string]$m) {
+    if ($script:IsFa) { return $m }
+    foreach ($p in $EventPhrasesEn) { $m = $m -replace $p[0], $p[1] }
+    return $m
+}
 function Read-Events {
     $lines = @()
     foreach ($f in "$EventsFile.old", $EventsFile) {
@@ -662,7 +733,7 @@ function Read-Events {
     $items = @(foreach ($l in $lines) {
         if ($l -match '^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)\s+(.+)$') {
             $txt = Convert-OldEvent $Matches[3]
-            [pscustomobject]@{ Date = $Matches[1]; Time = $Matches[2]; Text = $txt; Kind = Get-EventKind $txt }
+            [pscustomobject]@{ Date = $Matches[1]; Time = $Matches[2]; Text = $txt; Kind = Get-EventKind $txt; Show = Get-EventShow $txt }
         }
     })
     [array]::Reverse($items); return @($items | Select-Object -First 1000)
@@ -727,20 +798,20 @@ function Get-WeekStats($events) {
 }
 function Get-WeekText($events) {
     $w = Get-WeekStats $events
-    $cty = if ($w.Countries.Count) { (@($w.Countries | ForEach-Object { Get-CountryName $_ })) -join '، ' } else { 'هنوز معلوم نیست' }
-    return @{ Country = $cty; IPs = "$($w.IPs)"; Changes = "$($w.Changes) بار"; Closed = "$($w.Closed) بار" }
+    $cty = if ($w.Countries.Count) { (@($w.Countries | ForEach-Object { Get-CountryName $_ })) -join (T '، ' ', ') } else { T 'هنوز معلوم نیست' 'not known yet' }
+    return @{ Country = $cty; IPs = "$($w.IPs)"; Changes = (T "$($w.Changes) بار" "$($w.Changes) times"); Closed = (T "$($w.Closed) بار" "$($w.Closed) times") }
 }
 function Get-DayName([string]$d) {
-    if ($d -eq (Get-Date).ToString('yyyy-MM-dd')) { 'امروز' } elseif ($d -eq (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')) { 'دیروز' } else { $d }
+    if ($d -eq (Get-Date).ToString('yyyy-MM-dd')) { T 'امروز' 'today' } elseif ($d -eq (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')) { T 'دیروز' 'yesterday' } else { $d }
 }
 function New-StatCard($caption, $color, $c) {
     $p = New-Object System.Windows.Forms.Panel
     $p.Size = New-Object System.Drawing.Size((S 168), (S 66)); $p.BackColor = $c.Card
     $p.Margin = New-Object System.Windows.Forms.Padding((S 5), 0, (S 5), 0)
     $cap = New-RtlLabel $caption (New-Object System.Drawing.Font($FontName, 8.5)) $c.R.Sub
-    $cap.Dock = 'Fill'; $cap.TextAlign = 'TopLeft'; $cap.Padding = New-Object System.Windows.Forms.Padding(0, 0, (S 12), 0); $cap.BackColor = $c.Card
+    $cap.Dock = 'Fill'; $cap.TextAlign = 'TopLeft'; $cap.Padding = Pad 0 0 (S 12) 0; $cap.BackColor = $c.Card
     $num = New-RtlLabel '0' (New-Object System.Drawing.Font($FontBold, 16)) $color
-    $num.Dock = 'Top'; $num.Height = S 36; $num.TextAlign = 'BottomLeft'; $num.Padding = New-Object System.Windows.Forms.Padding(0, 0, (S 12), 0); $num.BackColor = $c.Card
+    $num.Dock = 'Top'; $num.Height = S 36; $num.TextAlign = 'BottomLeft'; $num.Padding = Pad 0 0 (S 12) 0; $num.BackColor = $c.Card
     $p.Controls.Add($cap); $p.Controls.Add($num)
     $p.Tag = $num
     return $p
@@ -766,8 +837,8 @@ function Update-LogList([switch]$Force) {
     $lv = $L.List; $lv.BeginUpdate(); $lv.Items.Clear()
     foreach ($e in @($events | Where-Object { $_.Date -eq $day })) {
         $it = New-Object System.Windows.Forms.ListViewItem($e.Time)
-        $it.ImageKey = $e.Kind; $it.ToolTipText = $e.Text
-        [void]$it.SubItems.Add($e.Text)
+        $it.ImageKey = $e.Kind; $it.ToolTipText = $e.Show
+        [void]$it.SubItems.Add($e.Show)
         $it.UseItemStyleForSubItems = $false
         $it.SubItems[0].ForeColor = $L.Sub
         $it.SubItems[1].ForeColor = $L.Colors[$e.Kind]
@@ -776,7 +847,7 @@ function Update-LogList([switch]$Force) {
     $lv.EndUpdate(); Set-LogColumns
     $st = Get-DayStats $events $day
     $L.Empty.Visible = ($st.Count -eq 0)
-    $L.StatsTitle.Text = "آمار $(Get-DayName $day)  ·  $($st.Count) رویداد"
+    $L.StatsTitle.Text = T "آمار $(Get-DayName $day)  ·  $($st.Count) رویداد" "Stats for $(Get-DayName $day)  ·  $($st.Count) events"
     $L.CardClosed.Tag.Text = "$($st.Closed)"
     $L.CardIP.Tag.Text     = "$($st.Changes)"
     $L.CardKept.Tag.Text   = "$($st.Kept)"
@@ -785,7 +856,7 @@ function Update-LogList([switch]$Force) {
 }
 function New-LogWindow {
     $dark = Test-DarkTheme; $c = Get-WindowColors $dark; $r = $c.R
-    $f = New-GuardForm 'گزارش Claude VPN Guard' 680 520 $dark $c
+    $f = New-GuardForm (T 'گزارش Claude VPN Guard' 'Claude VPN Guard report') 680 520 $dark $c
     $f.MinimumSize = New-Object System.Drawing.Size((S 560), (S 380))
     $script:LogUI = @{ Form = $f; Sub = $r.Sub; Sig = '' }
     $script:LogUI.Colors = @{
@@ -803,28 +874,28 @@ function New-LogWindow {
     # --- top: title + "today" + stat cards, all on the right ---
     $top = New-Object System.Windows.Forms.Panel; $top.Dock = 'Top'; $top.Height = S 150; $top.BackColor = $r.Back
     $top.Padding = New-Object System.Windows.Forms.Padding((S 14), (S 10), (S 14), (S 10))
-    $title = New-RtlLabel 'گزارش' (New-Object System.Drawing.Font($FontBold, 15)) $r.Fore
+    $title = New-RtlLabel (T 'گزارش' 'Report') (New-Object System.Drawing.Font($FontBold, 15)) $r.Fore
     $title.Dock = 'Fill'; $title.TextAlign = 'MiddleLeft'
-    # day navigation: [روز قبل] [روز بعد] on the left of the title row
-    $prevBtn = New-FlatButton 'روز قبل' 84 $c.Btn $r.Fore $r.Border
-    $nextBtn = New-FlatButton 'روز بعد' 84 $c.Btn $r.Fore $r.Border
+    # day navigation: [روز قبل] [روز بعد] on the left of the title row (English: [Previous day] [Next day] on the right)
+    $prevBtn = New-FlatButton (T 'روز قبل' 'Previous day') $(if ($script:IsFa) { 84 } else { 100 }) $c.Btn $r.Fore $r.Border
+    $nextBtn = New-FlatButton (T 'روز بعد' 'Next day') $(if ($script:IsFa) { 84 } else { 84 }) $c.Btn $r.Fore $r.Border
     foreach ($bb in $prevBtn, $nextBtn) { $bb.Dock = 'Left'; $bb.Font = New-Object System.Drawing.Font($FontName, 8.75) }
     $prevBtn.add_Click({ $L = $script:LogUI; if ($L.DayIndex -lt $L.Days.Count - 1) { $L.DayIndex++; $L.FollowToday = $false; Update-LogList -Force } })
     $nextBtn.add_Click({ $L = $script:LogUI; if ($L.DayIndex -gt 0) { $L.DayIndex--; $L.FollowToday = ($L.DayIndex -eq 0); Update-LogList -Force } })
     $gap = New-Object System.Windows.Forms.Panel; $gap.Dock = 'Left'; $gap.Width = S 6; $gap.BackColor = $r.Back
-    $navWrap = New-Object System.Windows.Forms.Panel; $navWrap.Dock = 'Left'; $navWrap.Width = S 180; $navWrap.BackColor = $r.Back
+    $navWrap = New-Object System.Windows.Forms.Panel; $navWrap.Dock = Side 'Left'; $navWrap.Width = S 196; $navWrap.BackColor = $r.Back
     $navWrap.Padding = New-Object System.Windows.Forms.Padding(0, (S 3), 0, (S 3))
     $navWrap.Controls.Add($nextBtn); $navWrap.Controls.Add($gap); $navWrap.Controls.Add($prevBtn)   # prev on the far left
     $titleRow = New-Object System.Windows.Forms.Panel; $titleRow.Dock = 'Top'; $titleRow.Height = S 40; $titleRow.BackColor = $r.Back
     $titleRow.Controls.Add($title); $titleRow.Controls.Add($navWrap)
     $script:LogUI.PrevBtn = $prevBtn; $script:LogUI.NextBtn = $nextBtn; $script:LogUI.FollowToday = $true; $script:LogUI.DayIndex = 0
-    $sub = New-RtlLabel 'آمار امروز' (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
+    $sub = New-RtlLabel (T 'آمار امروز' 'Stats for today') (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
     $sub.Dock = 'Top'; $sub.Height = S 26; $sub.TextAlign = 'MiddleLeft'
     $cards = New-Object System.Windows.Forms.FlowLayoutPanel
-    $cards.Dock = 'Fill'; $cards.FlowDirection = 'RightToLeft'; $cards.WrapContents = $false; $cards.BackColor = $r.Back
-    $cardClosed = New-StatCard 'بار Claude بسته شد' $script:LogUI.Colors.closed $c
-    $cardIP     = New-StatCard 'بار IP خود VPN عوض شد' $script:LogUI.Colors.blocked $c
-    $cardKept   = New-StatCard 'بار اینترنت یا VPN قطع شد و Claude باز موند' $script:LogUI.Colors.kept $c
+    $cards.Dock = 'Fill'; $cards.FlowDirection = $FlowRtl; $cards.WrapContents = $false; $cards.BackColor = $r.Back
+    $cardClosed = New-StatCard (T 'بار Claude بسته شد' 'Claude closed') $script:LogUI.Colors.closed $c
+    $cardIP     = New-StatCard (T 'بار IP خود VPN عوض شد' 'Exit IP changed') $script:LogUI.Colors.blocked $c
+    $cardKept   = New-StatCard (T 'بار اینترنت یا VPN قطع شد و Claude باز موند' 'Dropped, but Claude stayed open') $script:LogUI.Colors.kept $c
     $cardKept.Width = S 240
     $cards.Controls.AddRange(@($cardClosed, $cardIP, $cardKept))
     $script:LogUI.CardClosed = $cardClosed; $script:LogUI.CardIP = $cardIP; $script:LogUI.CardKept = $cardKept
@@ -832,12 +903,12 @@ function New-LogWindow {
     $weekWrap = New-Object System.Windows.Forms.Panel; $weekWrap.Dock = 'Bottom'; $weekWrap.Height = S 60; $weekWrap.BackColor = $r.Back
     $weekWrap.Padding = New-Object System.Windows.Forms.Padding((S 5), (S 8), (S 5), 0)
     $weekIn = New-Object System.Windows.Forms.FlowLayoutPanel; $weekIn.Dock = 'Fill'; $weekIn.BackColor = $c.Card
-    $weekIn.FlowDirection = 'RightToLeft'; $weekIn.WrapContents = $false; $weekIn.Padding = New-Object System.Windows.Forms.Padding((S 6), (S 5), (S 10), 0)
-    $wTitle = New-RtlLabel '۷ روز اخیر' (New-Object System.Drawing.Font($FontBold, 9.5)) $r.Fore
+    $weekIn.FlowDirection = $FlowRtl; $weekIn.WrapContents = $false; $weekIn.Padding = Pad (S 6) (S 5) (S 10) 0
+    $wTitle = New-RtlLabel (T '۷ روز اخیر' 'Last 7 days') (New-Object System.Drawing.Font($FontBold, 9.5)) $r.Fore
     $wTitle.Size = New-Object System.Drawing.Size((S 92), (S 40)); $wTitle.TextAlign = 'MiddleLeft'; $wTitle.BackColor = $c.Card
     $weekIn.Controls.Add($wTitle)
     $script:LogUI.Week = @{}
-    foreach ($cell in @(@('Country', 'کشورها', 150), @('IPs', 'تعداد IP', 80), @('Changes', 'تغییر IP خود VPN', 130), @('Closed', 'بسته شدن Claude', 120))) {
+    foreach ($cell in @(@('Country', (T 'کشورها' 'Countries'), 150), @('IPs', (T 'تعداد IP' 'IPs'), 80), @('Changes', (T 'تغییر IP خود VPN' 'Exit IP changes'), 130), @('Closed', (T 'بسته شدن Claude' 'Claude closed'), 120))) {
         $p = New-Object System.Windows.Forms.Panel; $p.Size = New-Object System.Drawing.Size((S $cell[2]), (S 40)); $p.BackColor = $c.Card
         $p.Margin = New-Object System.Windows.Forms.Padding((S 4), 0, (S 4), 0)
         $v = New-RtlLabel '' (New-Object System.Drawing.Font($FontBold, 9.5)) $r.Fore; $v.Dock = 'Fill'; $v.TextAlign = 'TopLeft'; $v.BackColor = $c.Card
@@ -855,13 +926,13 @@ function New-LogWindow {
     $lv = New-Object System.Windows.Forms.ListView
     $lv.Dock = 'Fill'; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.HeaderStyle = 'None'
     $lv.BorderStyle = 'None'; $lv.ShowGroups = $false; $lv.SmallImageList = $imgs; $lv.ShowItemToolTips = $true
-    $lv.RightToLeft = 'Yes'; $lv.RightToLeftLayout = $true
+    $lv.RightToLeft = $RtlYes; $lv.RightToLeftLayout = $script:IsFa
     $lv.BackColor = $r.Back; $lv.ForeColor = $r.Fore; $lv.Font = New-Object System.Drawing.Font($FontName, 9.5)
-    [void]$lv.Columns.Add('زمان', (S 96))
-    [void]$lv.Columns.Add('رویداد', (S 540))
+    [void]$lv.Columns.Add((T 'زمان' 'Time'), (S 96))
+    [void]$lv.Columns.Add((T 'رویداد' 'Event'), (S 540))
     $lv.add_Resize({ Set-LogColumns })
     $script:LogUI.List = $lv
-    $empty = New-RtlLabel 'برای این روز رویدادی ثبت نشده.' (New-Object System.Drawing.Font($FontName, 9.5)) $r.Sub
+    $empty = New-RtlLabel (T 'برای این روز رویدادی ثبت نشده.' 'No events on this day.') (New-Object System.Drawing.Font($FontName, 9.5)) $r.Sub
     $empty.Dock = 'Top'; $empty.Height = S 40; $empty.TextAlign = 'MiddleCenter'; $empty.BackColor = $r.Back; $empty.Visible = $false
     $script:LogUI.Empty = $empty
 
@@ -870,21 +941,21 @@ function New-LogWindow {
     $flow = New-Object System.Windows.Forms.FlowLayoutPanel
     $flow.Dock = 'Fill'; $flow.FlowDirection = 'RightToLeft'; $flow.WrapContents = $false
     $flow.Padding = New-Object System.Windows.Forms.Padding((S 12), (S 12), (S 12), (S 10)); $flow.BackColor = $r.Back
-    $close = New-FlatButton 'بستن' 96 $c.Accent $c.AccentFore $c.Accent
-    $copy  = New-FlatButton 'کپی' 88 $c.Btn $r.Fore $r.Border
-    $save  = New-FlatButton 'ذخیره‌ی این روز' 132 $c.Btn $r.Fore $r.Border
+    $close = New-FlatButton (T 'بستن' 'Close') 96 $c.Accent $c.AccentFore $c.Accent
+    $copy  = New-FlatButton (T 'کپی' 'Copy') 88 $c.Btn $r.Fore $r.Border
+    $save  = New-FlatButton (T 'ذخیره‌ی این روز' 'Save this day') 132 $c.Btn $r.Fore $r.Border
     foreach ($b in $close, $copy, $save) { $b.Margin = New-Object System.Windows.Forms.Padding((S 4), 0, (S 4), 0) }
     $close.add_Click({ $script:LogUI.Form.Close() })
     $copy.add_Click({
         $day = $script:LogUI.Day
-        $txt = (Read-Events | Where-Object { $_.Date -eq $day } | ForEach-Object { "$($_.Date) $($_.Time)  $($_.Text)" }) -join "`r`n"
+        $txt = (Read-Events | Where-Object { $_.Date -eq $day } | ForEach-Object { "$($_.Date) $($_.Time)  $($_.Show)" }) -join "`r`n"
         if ($txt) { [System.Windows.Forms.Clipboard]::SetText($txt) }
     })
     $save.add_Click({ Save-DayReport })
     $flow.Controls.AddRange(@($close, $copy, $save))
 
     $helpWrap = New-Object System.Windows.Forms.Panel; $helpWrap.Dock = 'Left'; $helpWrap.Width = S 120; $helpWrap.BackColor = $r.Back
-    $help = New-FlatButton '؟  راهنما' 96 $c.Btn $r.Fore $r.Border
+    $help = New-FlatButton (T '؟  راهنما' '?  Help') 96 $c.Btn $r.Fore $r.Border
     $help.Location = New-Object System.Drawing.Point((S 12), (S 12))
     $helpWrap.Controls.Add($help)
     $bottom.Controls.Add($flow); $bottom.Controls.Add($helpWrap)
@@ -922,25 +993,25 @@ function New-HelpPanel($c, $colors) {
     $p.add_Paint({ param($s, $e) $pen = New-Object System.Drawing.Pen($script:LogUI.HelpBorder); $e.Graphics.DrawRectangle($pen, 0, 0, $s.Width - 1, $s.Height - 1); $pen.Dispose() })
     $script:LogUI.HelpBorder = $c.R.Border
     $rows = @(
-        @($colors.ok,      'Claude آزاد شد — IP درست بود'),
-        @($colors.closed,  'Claude بسته شد (VPN قطع شد یا IP اشتباه بود)'),
-        @($colors.blocked, 'Claude مسدود موند (هنوز IP درست نیست)'),
-        @($colors.kept,    'اینترنت یا VPN قطع شد، ولی Claude باز موند'),
-        @($blue,           'اطلاع: روشن شدن نگهبان، تغییر IP مجاز و...')
+        @($colors.ok,      (T 'Claude آزاد شد — IP درست بود' 'Claude allowed — the IP was right')),
+        @($colors.closed,  (T 'Claude بسته شد (VPN قطع شد یا IP اشتباه بود)' 'Claude closed (VPN dropped or wrong IP)')),
+        @($colors.blocked, (T 'Claude مسدود موند (هنوز IP درست نیست)' 'Claude kept blocked (IP still not right)')),
+        @($colors.kept,    (T 'اینترنت یا VPN قطع شد، ولی Claude باز موند' 'Internet or VPN dropped, but Claude stayed open')),
+        @($blue,           (T 'اطلاع: روشن شدن نگهبان، تغییر IP مجاز و...' 'Info: guard started, allowed IP changed, ...'))
     )
-    $note = New-RtlLabel "عددهای بالای پنجره، آمار همون روزیه که داری می‌بینی.`r`nبا «روز قبل» و «روز بعد» روزهای دیگه رو ببین.`r`n«ذخیره‌ی این روز» گزارش اون روز رو فایل متنی می‌کنه." (New-Object System.Drawing.Font($FontName, 8.5)) $c.R.Sub
+    $note = New-RtlLabel (T "عددهای بالای پنجره، آمار همون روزیه که داری می‌بینی.`r`nبا «روز قبل» و «روز بعد» روزهای دیگه رو ببین.`r`n«ذخیره‌ی این روز» گزارش اون روز رو فایل متنی می‌کنه." "The numbers at the top are for the day you are looking at.`r`nUse ""Previous day"" and ""Next day"" to see other days.`r`n""Save this day"" saves that day's report as a text file.") (New-Object System.Drawing.Font($FontName, 8.5)) $c.R.Sub
     $note.Dock = 'Fill'; $note.TextAlign = 'TopLeft'; $note.BackColor = $c.Card; $note.Padding = New-Object System.Windows.Forms.Padding(0, (S 6), 0, 0)
     $p.Controls.Add($note)
     for ($i = $rows.Count - 1; $i -ge 0; $i--) {
         $row = New-Object System.Windows.Forms.Panel; $row.Dock = 'Top'; $row.Height = S 28; $row.BackColor = $c.Card
         $lbl = New-RtlLabel $rows[$i][1] (New-Object System.Drawing.Font($FontName, 9)) $c.R.Fore
         $lbl.Dock = 'Fill'; $lbl.TextAlign = 'MiddleLeft'; $lbl.BackColor = $c.Card
-        $pic = New-Object System.Windows.Forms.PictureBox; $pic.Dock = 'Right'; $pic.Width = S 22; $pic.SizeMode = 'CenterImage'
+        $pic = New-Object System.Windows.Forms.PictureBox; $pic.Dock = Side 'Right'; $pic.Width = S 22; $pic.SizeMode = 'CenterImage'
         $pic.Image = New-DotImage $rows[$i][0]; $pic.BackColor = $c.Card
         $row.Controls.Add($lbl); $row.Controls.Add($pic)
         $p.Controls.Add($row)
     }
-    $title = New-RtlLabel 'راهنمای رنگ‌ها' (New-Object System.Drawing.Font($FontBold, 10.5)) $c.R.Fore
+    $title = New-RtlLabel (T 'راهنمای رنگ‌ها' 'What the colors mean') (New-Object System.Drawing.Font($FontBold, 10.5)) $c.R.Fore
     $title.Dock = 'Top'; $title.Height = S 30; $title.TextAlign = 'MiddleLeft'; $title.BackColor = $c.Card
     $p.Controls.Add($title)
     return $p
@@ -956,20 +1027,21 @@ function Save-DayReport {
     $events = @($all | Where-Object { $_.Date -eq $day }); [array]::Reverse($events)   # oldest first
     $st = Get-DayStats $all $day
     $dlg = New-Object System.Windows.Forms.SaveFileDialog
-    $dlg.Title = 'ذخیره‌ی گزارش این روز'
+    $dlg.Title = T 'ذخیره‌ی گزارش این روز' "Save this day's report"
     $dlg.InitialDirectory = Join-Path $env:USERPROFILE 'Downloads'
     $dlg.FileName = "Claude-VPN-Guard-$day.txt"; $dlg.Filter = 'Text file (*.txt)|*.txt'; $dlg.DefaultExt = 'txt'
     if ($dlg.ShowDialog($L.Form) -ne 'OK') { return }
+    $wt = Get-WeekText $all
     $lines = @(
-        "گزارش Claude VPN Guard — $day",
-        "بسته شدن Claude: $($st.Closed)   |   تغییر IP خود VPN: $($st.Changes)   |   قطعی ولی Claude باز موند: $($st.Kept)   |   همه‌ی رویدادها: $($st.Count)",
-        $(($wt = Get-WeekText $all) | Out-Null; "۷ روز اخیر  —  کشورها: $($wt.Country)  |  تعداد IP: $($wt.IPs)  |  تغییر IP خود VPN: $($wt.Changes)  |  بسته شدن Claude: $($wt.Closed)"),
+        (T "گزارش Claude VPN Guard — $day" "Claude VPN Guard report — $day"),
+        (T "بسته شدن Claude: $($st.Closed)   |   تغییر IP خود VPN: $($st.Changes)   |   قطعی ولی Claude باز موند: $($st.Kept)   |   همه‌ی رویدادها: $($st.Count)" "Claude closed: $($st.Closed)   |   Exit IP changes: $($st.Changes)   |   Dropped but Claude stayed open: $($st.Kept)   |   All events: $($st.Count)"),
+        (T "۷ روز اخیر  —  کشورها: $($wt.Country)  |  تعداد IP: $($wt.IPs)  |  تغییر IP خود VPN: $($wt.Changes)  |  بسته شدن Claude: $($wt.Closed)" "Last 7 days  —  Countries: $($wt.Country)  |  IPs: $($wt.IPs)  |  Exit IP changes: $($wt.Changes)  |  Claude closed: $($wt.Closed)"),
         ('-' * 70)
-    ) + @($events | ForEach-Object { "$($_.Time)   $($_.Text)" })
+    ) + @($events | ForEach-Object { "$($_.Time)   $($_.Show)" })
     try {
         [System.IO.File]::WriteAllLines($dlg.FileName, [string[]]$lines, (New-Object System.Text.UTF8Encoding($true)))
         Start-Process notepad.exe -ArgumentList "`"$($dlg.FileName)`""
-    } catch { [System.Windows.Forms.MessageBox]::Show($L.Form, 'فایل ذخیره نشد.', 'Claude VPN Guard') | Out-Null }
+    } catch { [System.Windows.Forms.MessageBox]::Show($L.Form, (T 'فایل ذخیره نشد.' 'The file was not saved.'), 'Claude VPN Guard') | Out-Null }
 }
 function Show-LogWindow {
     if ($script:LogUI -and $script:LogUI.Form -and -not $script:LogUI.Form.IsDisposed) { $script:LogUI.Form.Activate(); return }
@@ -979,32 +1051,32 @@ function Show-LogWindow {
 $script:last = $null
 function Update-Tray {
     $s = Get-GuardStatus
-    $title = switch ($s.State) { 'ok' { 'Claude آزاده' } 'blocked' { 'Claude مسدوده' } default { 'نگهبان روشن نیست!' } }
-    $reason = if ($s.State -eq 'off') { 'Claude محافظت نمیشه. کامپیوتر رو ری‌استارت کن.' } else { Get-ReasonText $s }
+    $title = switch ($s.State) { 'ok' { T 'Claude آزاده' 'Claude is allowed' } 'blocked' { T 'Claude مسدوده' 'Claude is blocked' } default { T 'نگهبان روشن نیست!' 'The guard is not running!' } }
+    $reason = if ($s.State -eq 'off') { T 'Claude محافظت نمیشه. کامپیوتر رو ری‌استارت کن.' 'Claude is not protected. Restart the computer.' } else { Get-ReasonText $s }
     if ($script:CheckReq) {
         $done = $false
         try { $done = $s.ForcedDone -and ([DateTime]::Parse($s.ForcedDone) -gt $script:CheckReq) } catch { }
         $waitCountry = $s.State -eq 'ok' -and -not $s.Country -and ((Get-Date) - $script:CheckReq).TotalSeconds -lt 6
         if ($done -and -not $waitCountry) {
             $script:CheckReq = $null; $script:CheckDone = Get-Date
-            $miCheck.Text = "چک شد ✓  ساعت $((Get-Date).ToString('HH:mm:ss'))"
+            $hh = (Get-Date).ToString('HH:mm:ss'); $miCheck.Text = T "چک شد ✓  ساعت $hh" "Checked ✓  at $hh"
         } elseif (((Get-Date) - $script:CheckReq).TotalSeconds -gt 12) {
             $script:CheckReq = $null; $script:CheckDone = Get-Date
-            $miCheck.Text = 'جوابی نیومد، دوباره بزن'
+            $miCheck.Text = T 'جوابی نیومد، دوباره بزن' 'No answer, try again'
         }
     }
     $miStatus.Text = $title
     $miStatus.Tag  = $script:Accent[$s.State]
-    $miReason.Text = if ($s.State -eq 'off') { 'کامپیوتر رو ری‌استارت کن' } else { Get-ReasonText $s }
+    $miReason.Text = if ($s.State -eq 'off') { T 'کامپیوتر رو ری‌استارت کن' 'Restart the computer' } else { Get-ReasonText $s }
     $allowedTxt = if ($s.Allowed) { $s.Allowed -join ', ' } else { '—' }
     $miIP.Text = if ($s.State -eq 'ok' -and $s.ExitIP) {
                      "IP: $($s.ExitIP)"
-                 } else { "IP مجاز: $allowedTxt" }
+                 } else { T "IP مجاز: $allowedTxt" "Allowed IP: $allowedTxt" }
     $showC = ($s.State -eq 'ok' -and [bool]$s.Country); $miCountry.Available = $showC
-    if ($showC) { $miCountry.Text = "کشور: $(Get-CountryName $s.Country)" }
+    if ($showC) { $miCountry.Text = T "کشور: $(Get-CountryName $s.Country)" "Country: $(Get-CountryName $s.Country)" }
     if ($script:CheckReq -and $s.State -ne 'off') {
-        $miReason.Text = 'در حال چک کردن IP و کشور…'
-        $miIP.Text = 'IP: …'; $miCountry.Text = 'کشور: …'; $miCountry.Available = $true
+        $miReason.Text = T 'در حال چک کردن IP و کشور…' 'Checking the IP and country…'
+        $miIP.Text = 'IP: …'; $miCountry.Text = T 'کشور: …' 'Country: …'; $miCountry.Available = $true
     }
     $miOpen.Enabled = $s.State -eq 'ok'
     $miCheck.Enabled = $s.State -ne 'off' -and -not $script:CheckReq
@@ -1013,7 +1085,7 @@ function Update-Tray {
     # tooltip: name on the first line, Persian status on the second (right-to-left mark first)
     # The tooltip does not lay out mixed Persian/English text properly, so the second line is
     # Persian only ("کلاد" instead of "Claude"); the name in English stays on the first line.
-    $line2 = switch ($s.State) { 'ok' { 'کلاد آزاده' } 'blocked' { 'کلاد مسدوده' } default { 'نگهبان روشن نیست!' } }
+    $line2 = switch ($s.State) { 'ok' { T 'کلاد آزاده' 'Claude is allowed' } 'blocked' { T 'کلاد مسدوده' 'Claude is blocked' } default { T 'نگهبان روشن نیست!' 'The guard is not running!' } }
     if ($s.State -eq 'ok' -and $s.Country) { $line2 += " · $(Get-CountryName $s.Country)" }
     $tip = "Claude VPN Guard`n" + $line2
     $tray.Text = if ($tip.Length -gt 63) { $tip.Substring(0, 63) } else { $tip }
@@ -1026,8 +1098,9 @@ function Update-Tray {
 }
 
 if ($Preview) {
-    # render the icons and the menu to PNG files (used only to show how it looks)
+    # render the icons and the menu to PNG files (used only to show how it looks); English ones end in "-en"
     New-Item -ItemType Directory -Force $PreviewOut | Out-Null
+    $sfx = if ($script:IsFa) { '' } else { '-en' }
     foreach ($k in 'ok', 'blocked', 'off') {
         $big = New-Object System.Drawing.Bitmap 128, 128
         $g = [System.Drawing.Graphics]::FromImage($big); $g.Clear([System.Drawing.Color]::FromArgb(32, 32, 32))
@@ -1048,7 +1121,7 @@ if ($Preview) {
             $menu.CreateControl()
             $bmp = New-Object System.Drawing.Bitmap $menu.Width, $menu.Height
             $menu.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $menu.Width, $menu.Height))
-            $bmp.Save((Join-Path $PreviewOut "menu-$theme-$k.png"))
+            $bmp.Save((Join-Path $PreviewOut "menu-$theme-$k$sfx.png"))
         }
         # the "change allowed IP" window (shown far off-screen, then captured)
         $dlg = New-IPDialog @{ State = 'blocked'; Why = 'wrong'; ExitIP = '198.51.100.7'; Allowed = @('203.0.113.10') }
@@ -1056,18 +1129,18 @@ if ($Preview) {
         $dlg.Show(); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [System.Windows.Forms.Application]::DoEvents()
         $bmp = New-Object System.Drawing.Bitmap $dlg.Width, $dlg.Height
         $dlg.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $dlg.Width, $dlg.Height))
-        $bmp.Save((Join-Path $PreviewOut "dialog-$theme.png")); $dlg.Close()
+        $bmp.Save((Join-Path $PreviewOut "dialog-$theme$sfx.png")); $dlg.Close()
         $lw = New-LogWindow; $lw.StartPosition = 'Manual'; $lw.Location = New-Object System.Drawing.Point(-5000, -5000); $lw.ShowInTaskbar = $false
         $lw.Show(); Update-LogList; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 400; [System.Windows.Forms.Application]::DoEvents()
         $bmp = New-Object System.Drawing.Bitmap $lw.Width, $lw.Height
         $lw.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $lw.Width, $lw.Height))
-        $bmp.Save((Join-Path $PreviewOut "log-$theme.png"))
+        $bmp.Save((Join-Path $PreviewOut "log-$theme$sfx.png"))
         $script:LogUI.HelpPinned = $true; Show-HelpPanel; [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 200; [System.Windows.Forms.Application]::DoEvents()
         $bmp = New-Object System.Drawing.Bitmap $lw.Width, $lw.Height
         $lw.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $lw.Width, $lw.Height))
-        $bmp.Save((Join-Path $PreviewOut "log-help-$theme.png"))
+        $bmp.Save((Join-Path $PreviewOut "log-help-$theme$sfx.png"))
         $hp = $script:LogUI.Help; $bmp = New-Object System.Drawing.Bitmap $hp.Width, $hp.Height
-        $hp.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $hp.Width, $hp.Height)); $bmp.Save((Join-Path $PreviewOut "help-card-$theme.png")); $lw.Close()
+        $hp.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $hp.Width, $hp.Height)); $bmp.Save((Join-Path $PreviewOut "help-card-$theme$sfx.png")); $lw.Close()
         # the "full check" window, with sample answers (all good, and one with a wrong IP)
         $samples = @{
             good = '{"time":"2026-01-01T12:00:00","admin":true,"vpn":true,"proxyOn":true,"proxy":"127.0.0.1:10809","tunnel":false,"route":"Wi-Fi","allowed":["203.0.113.10"],"services":[{"name":"api.ipify.org","ip":"203.0.113.10"},{"name":"checkip.amazonaws.com","ip":"203.0.113.10"},{"name":"ipv4.icanhazip.com","ip":"203.0.113.10"},{"name":"v4.ident.me","ip":"203.0.113.10"}],"claudeAsked":true,"claude":[{"name":"claude.ai","ip":"203.0.113.10","loc":"NL"},{"name":"api.anthropic.com","ip":"203.0.113.10","loc":"NL"}],"country":"NL","countryIP":"203.0.113.10","netChanged":false,"fwPrograms":3,"fwSites":true,"dns":1,"ipv6":false,"claudeRunning":true,"allowedNow":true,"why":""}'
@@ -1078,8 +1151,8 @@ if ($Preview) {
             $fw.Show(); [System.Windows.Forms.Application]::DoEvents(); $script:FC.Timer.Stop(); $script:FC.Requested = [DateTime]::MinValue
             Show-FullCheckResult ($samples[$sk] | ConvertFrom-Json); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [System.Windows.Forms.Application]::DoEvents()
             $bmp = New-Object System.Drawing.Bitmap $fw.Width, $fw.Height
-            $fw.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $fw.Width, $fw.Height)); $bmp.Save((Join-Path $PreviewOut "fullcheck-$sk-$theme.png"))
-            if ($sk -eq 'good' -and $theme -eq 'light') { [System.IO.File]::WriteAllText((Join-Path $PreviewOut 'fullcheck-copy.txt'), (Get-FullCheckText), (New-Object System.Text.UTF8Encoding($true))) }
+            $fw.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $fw.Width, $fw.Height)); $bmp.Save((Join-Path $PreviewOut "fullcheck-$sk-$theme$sfx.png"))
+            if ($sk -eq 'good' -and $theme -eq 'light') { [System.IO.File]::WriteAllText((Join-Path $PreviewOut "fullcheck-copy$sfx.txt"), (Get-FullCheckText), (New-Object System.Text.UTF8Encoding($true))) }
             $fw.Close()
         }
         try { Remove-Item $FullFlag -ErrorAction SilentlyContinue } catch { }

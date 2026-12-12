@@ -2,14 +2,16 @@
 # Normally started by Install.bat -> installer.ps1 (the install window). Can also be used directly:
 #   setup.ps1 -AllowedIP 1.2.3.4            -> install with this allowed exit IP (several: "1.2.3.4, 5.6.7.8")
 #   setup.ps1 -AllowedIP 1.2.3.4 -EnableLogging   -> also turn on firewall + Windows audit logging (for tests)
+#   setup.ps1 -AllowedIP 1.2.3.4 -Language en     -> shield, messages and report in English (fa = Persian, the default)
 # Output lines start with STEP: / OK: / WARN: / ERROR: so the install window can show progress.
 param(
     [Parameter(Mandatory = $true)][string]$AllowedIP,
     [switch]$EnableLogging,
+    [ValidateSet('', 'fa', 'en')][string]$Language = '',
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'ClaudeVpnGuard')
 )
 $ErrorActionPreference = 'Stop'
-$Version = '1.1.3'
+$Version = '1.2.0'
 $src     = $PSScriptRoot
 $dataDir = Join-Path $env:ProgramData 'ClaudeVpnGuard'
 $files   = 'guard.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'setup.ps1', 'uninstall.ps1', 'installer.ps1'
@@ -59,6 +61,7 @@ try {
     Out-Line 'STEP:data'
     New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
     & icacls.exe $dataDir /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null   # Users: modify
+    if ($Language) { [System.IO.File]::WriteAllText((Join-Path $dataDir 'language.txt'), $Language) }   # empty = keep the earlier choice
     $guard = Join-Path $InstallDir 'guard.ps1'
 
     # ---------- 4) allowed exit IP(s) ----------

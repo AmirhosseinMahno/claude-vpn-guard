@@ -2,12 +2,14 @@
 # Used by the "Claude (VPN)" shortcut on the desktop and in the Start menu.
 Add-Type -AssemblyName System.Windows.Forms
 $guard = Join-Path $PSScriptRoot 'guard.ps1'
-$rtl = [Windows.Forms.MessageBoxOptions]::RtlReading -bor [Windows.Forms.MessageBoxOptions]::RightAlign
+# messages in the language chosen for the shield (language.txt: fa or en)
+$fa = $true; try { $fa = ([IO.File]::ReadAllText((Join-Path $env:ProgramData 'ClaudeVpnGuard\language.txt'))).Trim() -ne 'en' } catch { }
+$rtl = if ($fa) { [Windows.Forms.MessageBoxOptions]::RtlReading -bor [Windows.Forms.MessageBoxOptions]::RightAlign } else { [Windows.Forms.MessageBoxOptions]0 }
 
 & $guard -Check | Out-Null
 if ($LASTEXITCODE -ne 0) {
-    $msg = "Claude باز نشد، چون VPN وصل نیست یا IP تو با IP مجاز یکی نیست.`r`nاول VPN رو به سرور درست وصل کن، بعد دوباره امتحان کن.`r`n`r`n" +
-           "Claude was not opened: the VPN is not connected, or your IP is not the allowed one.`r`nConnect the right VPN server first, then try again."
+    $msg = if ($fa) { "Claude باز نشد، چون VPN وصل نیست یا IP تو با IP مجاز یکی نیست.`r`nاول VPN رو به سرور درست وصل کن، بعد دوباره امتحان کن." } else {
+           "Claude was not opened: the VPN is not connected, or your IP is not the allowed one.`r`nConnect the right VPN server first, then try again." }
     [Windows.Forms.MessageBox]::Show($msg, 'Claude VPN Guard', 'OK', 'Warning', 'Button1', $rtl) | Out-Null
     exit 1
 }
@@ -24,7 +26,7 @@ if ($exe) { Start-Process $exe; exit 0 }
 $app = Get-StartApps -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'Claude' } | Select-Object -First 1
 if ($app) { Start-Process "shell:AppsFolder\$($app.AppID)"; exit 0 }
 
-$msg = "برنامه‌ی Claude Desktop روی این کامپیوتر پیدا نشد.`r`nاول از سایت claude.ai/download نصبش کن.`r`n`r`n" +
-       "Claude Desktop was not found on this computer.`r`nInstall it first from claude.ai/download."
+$msg = if ($fa) { "برنامه‌ی Claude Desktop روی این کامپیوتر پیدا نشد.`r`nاول از سایت claude.ai/download نصبش کن." } else {
+       "Claude Desktop was not found on this computer.`r`nInstall it first from claude.ai/download." }
 [Windows.Forms.MessageBox]::Show($msg, 'Claude VPN Guard', 'OK', 'Information', 'Button1', $rtl) | Out-Null
 exit 1

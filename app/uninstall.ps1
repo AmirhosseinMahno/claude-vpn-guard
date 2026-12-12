@@ -4,7 +4,9 @@
 param([switch]$Quiet)
 Add-Type -AssemblyName System.Windows.Forms
 $title = 'Claude VPN Guard'
-$rtl = [Windows.Forms.MessageBoxOptions]::RtlReading -bor [Windows.Forms.MessageBoxOptions]::RightAlign
+# language chosen for the shield (read now, the data folder is deleted below)
+$fa = $true; try { $fa = ([IO.File]::ReadAllText((Join-Path $env:ProgramData 'ClaudeVpnGuard\language.txt'))).Trim() -ne 'en' } catch { }
+$rtl = if ($fa) { [Windows.Forms.MessageBoxOptions]::RtlReading -bor [Windows.Forms.MessageBoxOptions]::RightAlign } else { [Windows.Forms.MessageBoxOptions]0 }
 function Show-Msg($text, $buttons = 'OK', $icon = 'Information') {
     [Windows.Forms.MessageBox]::Show($text, $title, $buttons, $icon, 'Button1', $rtl)
 }
@@ -18,9 +20,8 @@ if (-not $admin) {
 }
 
 if (-not $Quiet) {
-    $msg = "آیا Claude VPN Guard کامل حذف بشه؟`r`n`r`nبعد از حذف، Claude دیگه بدون VPN هم باز میشه و هیچ محافظتی نداره. گزارش‌ها و تنظیمات هم پاک میشن.`r`n`r`n" +
-           "--------------------`r`n`r`n" +
-           "Remove Claude VPN Guard completely?`r`n`r`nAfter this, Claude also opens without the VPN and is not protected any more. Reports and settings are deleted too."
+    $msg = if ($fa) { "آیا Claude VPN Guard کامل حذف بشه؟`r`n`r`nبعد از حذف، Claude دیگه بدون VPN هم باز میشه و هیچ محافظتی نداره. گزارش‌ها و تنظیمات هم پاک میشن." } else {
+           "Remove Claude VPN Guard completely?`r`n`r`nAfter this, Claude also opens without the VPN and is not protected any more. Reports and settings are deleted too." }
     if ((Show-Msg $msg 'YesNo' 'Question') -ne 'Yes') { exit 0 }
 }
 
@@ -75,5 +76,5 @@ if ($PSScriptRoot -eq $installDir) {
 }
 
 if (-not $Quiet) {
-    Show-Msg ("Claude VPN Guard کامل حذف شد.`r`n`r`nClaude VPN Guard was removed completely.") | Out-Null
+    Show-Msg $(if ($fa) { "Claude VPN Guard کامل حذف شد." } else { "Claude VPN Guard was removed completely." }) | Out-Null
 }
