@@ -1,0 +1,67 @@
+# Builds the download package automatically.
+# When you publish a Release on GitHub, this checks the scripts, builds
+# ClaudeVpnGuard-Windows.zip + SHA256SUMS.txt and attaches both to that Release.
+name: Build release package
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that every script parses
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem app -Filter *.ps1 | ForEach-Object {
+            $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e)
+            foreach ($x in $e) { Write-Host "::error file=app/$($_.Name),line=$($x.Extent.StartLineNumber)::$($x.Message)"; $bad++ }
+          }
+          if ($bad) { exit 1 }
+          Write-Host "All scripts OK"
+
+      - name: Check the version matches the tag
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          $tag = '${{ github.event.release.tag_name }}'.TrimStart('v')
+          $ver = (Select-String app/setup.ps1 -Pattern "^\`$Version\s*=\s*'([^']+)'").Matches[0].Groups[1].Value
+          if ($tag -ne $ver) { Write-Host "::error::Tag v$tag but app/setup.ps1 says $ver"; exit 1 }
+          Write-Host "Version $ver"
+
+      - name: Build the zip
+        shell: pwsh
+        run: |
+          $name = 'ClaudeVpnGuard-Windows'
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item Install.bat, Uninstall.bat, README.md, README.en.md, LICENSE, CHANGELOG.md $name
+          Copy-Item app, docs -Destination $name -Recurse
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory("$PWD\$name", "$PWD\$name.zip", 'Optimal', $true)
+          $h = (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$h  $name.zip" | Set-Content SHA256SUMS.txt -Encoding ascii
+          Get-Content SHA256SUMS.txt
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" ClaudeVpnGuard-Windows.zip SHA256SUMS.txt --clobber
+
+      - name: Keep the zip as a build artifact (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeVpnGuard-Windows
+          path: |
+            ClaudeVpnGuard-Windows.zip
+            SHA256SUMS.txt
