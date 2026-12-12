@@ -32,8 +32,10 @@ If the VPN drops, the IP changes, or you connect to a different server, Claude i
 
 ### ✨ Highlights
 
+<div align="center">
+
 | | Feature |
-|---|---|
+|:---:|:---:|
 | 🧱 | **Always-on wall:** outside the VPN, Claude cannot send a single packet (Windows' own firewall) |
 | ⚡ | **Reacts in a fraction of a second:** watches the network every 0.1 s and closes Claude on any change |
 | 🎯 | **Only your allowed IP:** the exit IP is checked with 4 separate services and with Claude's own servers |
@@ -43,6 +45,8 @@ If the VPN drops, the IP changes, or you connect to a different server, Claude i
 | 😌 | **No needless closing:** if the internet drops for a moment and comes back with the same IP, Claude stays open |
 | 🔒 | **No data sent anywhere:** nothing about you leaves your computer |
 | 🧹 | **Clean uninstall:** one click and Windows is exactly as before |
+
+</div>
 
 ---
 
@@ -71,13 +75,17 @@ If the VPN drops, the IP changes, or you connect to a different server, Claude i
 
 Say you only use Claude through one specific server (for example your VPN's Netherlands server), and you never want Claude to see your real IP or the IP of another server. This tool is a guard that is always watching:
 
+<div align="center">
+
 | Situation | What happens |
-|---|---|
+|:---:|:---:|
 | VPN connected, IP is the allowed one | ✅ Claude is allowed and works normally |
 | VPN disconnected | ⛔ Claude is closed immediately |
 | Connected to another server (IP changed) | ⛔ Claude is closed and cannot open until you are back on the right server |
 | Network changed (e.g. Wi-Fi → phone hotspot) | ⛔ Claude is closed until the IP is checked again |
 | Internet dropped for a moment, came back with the same IP | ✅ Claude **stays open** (no pointless closing) |
+
+</div>
 
 **How does it work? (in plain words)**
 
@@ -92,13 +100,17 @@ Say you only use Claude through one specific server (for example your VPN's Neth
 <a id="req"></a>
 ## 2. Requirements
 
+<div align="center">
+
 | What | Notes |
-|---|---|
+|:---:|:---:|
 | Windows 10 or 11 | 64-bit |
 | Administrator rights | Only once, during installation |
 | A VPN | Any VPN app works: Happ, v2rayN, Hiddify, WireGuard, OpenVPN, ... |
 | A server with a fixed IP | Your server's exit IP must stay the same, because the tool works with that IP |
 | Claude Desktop | If you don't have it: [claude.ai/download](https://claude.ai/download) |
+
+</div>
 
 Optional: install the [Vazirmatn](https://github.com/rastikerdar/vazirmatn/releases) font and the tool's menus and windows look nicer. It works fine without it.
 
@@ -137,7 +149,7 @@ Windows may show two messages. Both are normal:
 
 The install window opens. The button at the top switches the language (**فارسی / English**).
 
-![Install window](docs/images/installer-1-ip-en.png)
+<p align="center"><img src="docs/images/installer-1-ip-en.png" alt="Install window"></p>
 
 1. Under **Current status** it should say **A connected VPN was found** and show your current IP.
 2. The **Allowed IP for Claude** box should contain your server's IP. If not, press **Use current IP** or type it.
@@ -145,17 +157,17 @@ The install window opens. The button at the top switches the language (**فار�
 
 If no VPN is found, it looks like this. Connect the VPN and press **Check again**:
 
-![No VPN found](docs/images/installer-1-novpn-en.png)
+<p align="center"><img src="docs/images/installer-1-novpn-en.png" alt="No VPN found"></p>
 
 ### Step 6: Wait a few seconds
 
 Each finished step gets a green tick:
 
-![Installing](docs/images/installer-2-progress-en.png)
+<p align="center"><img src="docs/images/installer-2-progress-en.png" alt="Installing"></p>
 
 ### Step 7: Done! 🎉
 
-![Installation finished](docs/images/installer-3-done-en.png)
+<p align="center"><img src="docs/images/installer-3-done-en.png" alt="Installation finished"></p>
 
 From now on:
 - There is a **shield** next to the Windows clock.
@@ -170,20 +182,26 @@ From now on:
 
 Next to the Windows clock (bottom right) there is a small shield:
 
+<div align="center">
+
 | Shield | Meaning |
-|---|---|
+|:---:|:---:|
 | ![green](docs/images/icon-ok.png) Green | Claude is allowed. VPN connected, IP correct |
 | ![red](docs/images/icon-blocked.png) Red | Claude is blocked. VPN off or wrong IP |
 | ![gray](docs/images/icon-off.png) Gray | The guard is not responding (see troubleshooting) |
+
+</div>
 
 > Like other apps, the shield sits under the small **^** arrow next to the clock. To always see it, drag it next to the clock. If it stops for any reason, the guard starts it again within a minute or two. It stays closed only when you close it from its own menu.
 
 **Click the shield** to open the menu:
 
-![Shield menu](docs/images/menu-dark-ok.png)
+<p align="center"><img src="docs/images/menu-dark-ok.png" alt="Shield menu"></p>
+
+<div align="center">
 
 | Menu item (Persian) | English | What it does |
-|---|---|---|
+|:---:|:---:|:---:|
 | باز کردن Claude | Open Claude | Opens Claude if the IP is correct |
 | بررسی کامل | Full check | Checks every protection layer right now and shows each one with a green tick or a red cross (see below) |
 | چک دوباره IP | Check IP again | Checks the IP right now |
@@ -191,16 +209,20 @@ Next to the Windows clock (bottom right) there is a small shield:
 | گزارش | Report | Opens the report window (section 7) |
 | بستن آیکون | Close icon | Closes only the shield. **The guard keeps working** |
 
+</div>
+
 At the top of the menu, under the IP, you also see the **country** Claude sees you in (e.g. "کشور: هلند" = Country: Netherlands). It is asked from Claude's own servers and Cloudflare, so it is exactly what Claude sees, not the label your VPN app puts on the server.
 
 ### Full check
 
-![Full check](docs/images/fullcheck-good-dark.png)
+<p align="center"><img src="docs/images/fullcheck-good-dark.png" alt="Full check"></p>
 
 One click and the guard checks everything through the VPN (takes a few seconds):
 
+<div align="center">
+
 | Row | What it checks |
-|---|---|
+|:---:|:---:|
 | Guard | Running? |
 | VPN | Connected? Through a proxy or a tunnel? |
 | The VPN's own IP | Do 4 separate services all see the allowed IP? |
@@ -210,6 +232,8 @@ One click and the guard checks everything through the VPN (takes a few seconds):
 | Safe DNS | Are Claude's names looked up through the VPN? |
 | IPv6 | No leak through IPv6? |
 | Claude | Allowed or blocked right now? |
+
+</div>
 
 Green = fine, orange = a note, red = a problem, grey = not checked. **"کپی گزارش"** (Copy report) copies the result.
 
@@ -241,7 +265,7 @@ For example, your server changed and you got a new IP:
 2. Click the shield → **تغییر IP مجاز…** (Change allowed IP…).
 3. Press **همین IP فعلی** (Use current IP), or type the IP, then **ذخیره** (Save).
 
-![Change IP window](docs/images/dialog-dark.png)
+<p align="center"><img src="docs/images/dialog-dark.png" alt="Change IP window"></p>
 
 That's it. A few seconds later the shield turns green.
 
@@ -262,10 +286,12 @@ Meaning: whenever your exit IP is **one of these**, Claude is allowed. You choos
 
 Click the shield → **گزارش** (Report), or double-click the shield:
 
-![Report window](docs/images/log-dark.png)
+<p align="center"><img src="docs/images/log-dark.png" alt="Report window"></p>
+
+<div align="center">
 
 | Part | Meaning |
-|---|---|
+|:---:|:---:|
 | Last 7 days | One-week summary: which countries you connected from, how many different IPs, how many times the VPN's own IP changed, and how many times Claude was closed. More than one country here means the VPN sometimes connected to a server in another country (Claude was closed at that time) |
 | Three numbers at the top | That day's stats: times Claude was closed · times the VPN's own IP changed (the VPN connected to another server; Claude was closed or blocked at that time) · times the internet dropped but Claude stayed open |
 | روز قبل / روز بعد | Previous day / next day |
@@ -274,15 +300,21 @@ Click the shield → **گزارش** (Report), or double-click the shield:
 | ذخیره‌ی این روز | Save that day's report as a text file |
 | ؟ راهنما | Hover to see what the colors mean |
 
+</div>
+
 **Colors:**
 
+<div align="center">
+
 | Color | Meaning |
-|---|---|
+|:---:|:---:|
 | 🟢 Green | Claude allowed, IP was correct |
 | 🔴 Red | Claude closed (VPN dropped or wrong IP) |
 | 🟠 Orange | Claude stays blocked (IP still not correct) |
 | 🟡 Yellow | Internet or VPN dropped, but Claude stayed open |
 | 🔵 Blue | Info: guard started, allowed IP changed, ... |
+
+</div>
 
 Reports are kept up to 2 MB (usually several months); older entries are removed automatically.
 
@@ -332,11 +364,15 @@ So if the VPN drops, every attempt Claude makes to connect hits this wall from t
 
 ### What do yellow and orange mean in the report?
 
+<div align="center">
+
 | Color | Meaning | What happens to Claude |
-|---|---|---|
+|:---:|:---:|:---:|
 | 🟡 Yellow | The internet or VPN **did not answer at all** for a few seconds, the network did not change, and it came back **with the same correct IP** | Stays open: while the internet is completely down no data goes anywhere. As soon as an answer comes back the IP is checked; if it changed, Claude is closed at that moment |
 | 🟠 Orange | Claude is blocked: either the VPN's IP is not the allowed one, or the VPN is not answering and Claude was not open at the time | Not allowed to open; if you open it, it is closed at once. When the right IP is confirmed, a green line appears and Claude is allowed |
 | 🔴 Red | Claude was closed because the VPN dropped, the network changed, or the VPN's IP changed | Closed until the right IP is confirmed again |
+
+</div>
 
 > 💡 Many yellow lines mean your internet or VPN server is unstable (e.g. a phone hotspot). It has nothing to do with your safety.
 ---
@@ -450,8 +486,10 @@ The last two (Cloudflare) are used only to learn the IP's **country**. All setti
 
 **Locations:**
 
+<div align="center">
+
 | What | Where |
-|---|---|
+|:---:|:---:|
 | Program files (only admins can change them) | `C:\Program Files\ClaudeVpnGuard` |
 | Settings and reports | `C:\ProgramData\ClaudeVpnGuard` |
 | Allowed IP(s) | `C:\ProgramData\ClaudeVpnGuard\allowed-exit-ips.txt` |
@@ -460,6 +498,8 @@ The last two (Cloudflare) are used only to learn the IP's **country**. All setti
 | IP and country history | `C:\ProgramData\ClaudeVpnGuard\ip-history.log` |
 | Last full check result | `C:\ProgramData\ClaudeVpnGuard\fullcheck.json` |
 | Scheduled tasks | `ClaudeVpnGuard` (the guard, elevated), `ClaudeVpnGuardTray` (the shield) |
+
+</div>
 
 **Commands** (PowerShell):
 
@@ -490,8 +530,10 @@ flowchart LR
     G -.->|"wrong IP / any change"| K["kill Claude + Lockdown rule"]
 ```
 
+<div align="center">
+
 | Layer | Technical details |
-|---|---|
+|:---:|:---:|
 | Always-on wall | Outbound Block rules for `Claude.exe`, `cowork-svc.exe` and `claude.exe` (Claude Code) on every adapter that is not a VPN, plus a block of Anthropic's ranges (`160.79.104.0/21`, `2607:6bc0::/48`) and the Claude-only DNS servers for **all programs** on those adapters. Always on, whether the guard runs or not |
 | Lockdown | While the exit IP is not verified, an extra Block rule for the Claude programs on **all** adapters (even the VPN) |
 | Safe DNS | Windows NRPT rule: Claude's domains are resolved only through `9.9.9.9` / `149.112.112.112`, which are blocked outside the VPN, so your ISP's DNS never sees Claude's names |
@@ -503,17 +545,23 @@ flowchart LR
 | Full check | Claude's servers are asked only after all 4 services saw an allowed IP, so the check itself never shows Claude a wrong IP |
 | Country | From `cdn-cgi/trace` (`loc` field): Claude's own answer first, otherwise Cloudflare's |
 
+</div>
+
 **Privileges and security:** the guard runs elevated, the shield runs as a normal user. Program files live in `Program Files` (admin-only). `ProgramData\ClaudeVpnGuard` is writable by users so the shield can change the allowed IP without admin rights. Honestly: that also means a program running under your account could change that file.
 **Files in the `app` folder:**
 
+<div align="center">
+
 | File | Purpose |
-|---|---|
+|:---:|:---:|
 | `guard.ps1` | The guard: firewall, DNS, IP checks, closing Claude |
 | `tray-icon.ps1` | Shield next to the clock, menu, report window, change-IP window |
 | `launch-claude.ps1` | The "Claude (VPN)" icon: opens Claude only with the right IP |
 | `installer.ps1` | The install window |
 | `setup.ps1` | The actual install steps |
 | `uninstall.ps1` | Complete removal |
+
+</div>
 
 ---
 
