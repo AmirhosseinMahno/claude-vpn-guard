@@ -1,6 +1,6 @@
 ﻿<div dir="rtl">
 
-<p align="center"><img src="docs/images/banner.png" alt="Claude VPN Guard" width="100%"></p>
+<p align="center"><img src="docs/images/banner-fa.png" alt="Claude VPN Guard" width="100%"></p>
 
 # 🛡️ Claude VPN Guard
 
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-1.1.3-2563eb" alt="version">
+<img src="https://img.shields.io/badge/version-1.2.0-2563eb" alt="version">
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
 <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell&logoColor=white" alt="PowerShell 5.1">
 <img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT">
@@ -155,7 +155,7 @@
 
 ### قدم ۵: پنجره‌ی نصب
 
-پنجره‌ی نصب باز میشه. بالای پنجره یه دکمه‌ی **English** هست که زبان رو عوض می‌کنه.
+پنجره‌ی نصب باز میشه. بالای پنجره یه دکمه‌ی **English** هست که زبان رو عوض می‌کنه. هر زبانی که موقع نصب انتخاب کنی، سپر کنار ساعت و پنجره‌ها و پیام‌هاش هم به همون زبان میشن (بعداً هم از منوی سپر قابل عوض کردنه).
 
 <p align="center"><img src="docs/images/installer-1-ip-fa.png" alt="پنجره‌ی نصب"></p>
 
@@ -214,9 +214,10 @@
 |:---:|:---:|
 | باز کردن Claude | اگه IP درست باشه، Claude رو باز می‌کنه |
 | بررسی کامل | همه‌ی لایه‌های محافظت رو همین الان چک می‌کنه و نتیجه رو با تیک سبز یا ضربدر قرمز نشون میده (پایین‌تر ببین) |
-| چک دوباره IP | همین الان IP رو دوباره چک می‌کنه |
+| چک دوباره IP | همین الان IP و کشور رو دوباره چک می‌کنه؛ منو باز می‌مونه و نتیجه‌ی تازه رو نشون میده |
 | تغییر IP مجاز… | ‏IP مجاز رو عوض می‌کنی (بخش ۶) |
 | گزارش | پنجره‌ی گزارش رو باز می‌کنه (بخش ۷) |
+| English | سپر رو انگلیسی می‌کنه (توی منوی انگلیسی همین‌جا نوشته **فارسی** که برگردی) |
 | بستن آیکون | فقط سپر رو می‌بنده. **نگهبان همچنان کار می‌کنه** |
 
 </div>

@@ -1,5 +1,12 @@
 ﻿# Changelog
 
+## 1.2.0
+
+- The shield, its windows, notifications, the full check, the report and the saved report are now fully in English or fully in Persian, never mixed. The language picked in the install window is kept, and the shield menu has an "English / فارسی" item to switch at any time.
+- "Claude (VPN)" and the uninstaller now show their messages in that language only.
+- Separate Persian and English banners; English screenshots in the English guide.
+- Guides: tables and images are centered.
+
 ## 1.1.3
 
 - Full check: Happ's "Mixed" mode (TUN tunnel + system proxy together) is now shown as such, instead of only "through the proxy".

@@ -1,4 +1,4 @@
-﻿<p align="center"><img src="docs/images/banner.png" alt="Claude VPN Guard" width="100%"></p>
+﻿<p align="center"><img src="docs/images/banner-en.png" alt="Claude VPN Guard" width="100%"></p>
 
 # 🛡️ Claude VPN Guard
 
@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-1.1.3-2563eb" alt="version">
+<img src="https://img.shields.io/badge/version-1.2.0-2563eb" alt="version">
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
 <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell&logoColor=white" alt="PowerShell 5.1">
 <img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT">
@@ -15,7 +15,7 @@
 <img src="https://img.shields.io/badge/language-Farsi%20%2B%20English-f59e0b" alt="Farsi + English">
 </p>
 
-**[راهنمای فارسی ← README.md](README.md)**
+**[Persian guide → README.md](README.md)**
 
 A free, open-source Windows tool that makes sure **Claude** only works while you are connected through your **VPN** with **your own allowed IP address**.
 If the VPN drops, the IP changes, or you connect to a different server, Claude is stopped at that very moment, so not even one request reaches Claude from the wrong IP.
@@ -26,7 +26,7 @@ If the VPN drops, the IP changes, or you connect to a different server, Claude i
 
 1. Download `ClaudeVpnGuard-Windows.zip` from the **[latest release](../../releases/latest)**, right-click it and choose **Extract All**.
 2. Connect your VPN to **your usual server**.
-3. Double-click **`Install.bat`** and press **Install** (نصب). Done! 🎉
+3. Double-click **`Install.bat`** and press **Install**. Done! 🎉
 
 > New to this? Everything is explained step by step with screenshots below. Advanced user? Jump to [section 14](#advanced).
 
@@ -147,7 +147,7 @@ Windows may show two messages. Both are normal:
 
 ### Step 5: The install window
 
-The install window opens. The button at the top switches the language (**فارسی / English**).
+The install window opens. If it is in Persian, press the **English** button at the top. The language you install in is also the language of the shield, its windows and its notifications (you can switch later from the shield menu).
 
 <p align="center"><img src="docs/images/installer-1-ip-en.png" alt="Install window"></p>
 
@@ -196,26 +196,27 @@ Next to the Windows clock (bottom right) there is a small shield:
 
 **Click the shield** to open the menu:
 
-<p align="center"><img src="docs/images/menu-dark-ok.png" alt="Shield menu"></p>
+<p align="center"><img src="docs/images/menu-dark-ok-en.png" alt="Shield menu"></p>
 
 <div align="center">
 
-| Menu item (Persian) | English | What it does |
-|:---:|:---:|:---:|
-| باز کردن Claude | Open Claude | Opens Claude if the IP is correct |
-| بررسی کامل | Full check | Checks every protection layer right now and shows each one with a green tick or a red cross (see below) |
-| چک دوباره IP | Check IP again | Checks the IP right now |
-| تغییر IP مجاز… | Change allowed IP… | Change the allowed IP (section 6) |
-| گزارش | Report | Opens the report window (section 7) |
-| بستن آیکون | Close icon | Closes only the shield. **The guard keeps working** |
+| Menu item | What it does |
+|:---:|:---:|
+| Open Claude | Opens Claude if the IP is correct |
+| Full check | Checks every protection layer right now and shows each one with a green tick or a red cross (see below) |
+| Check IP again | Checks the IP and country right now; the menu stays open and shows the new result |
+| Change allowed IP… | Change the allowed IP (section 6) |
+| Report | Opens the report window (section 7) |
+| فارسی | Switches the shield to Persian (the Persian menu has **English** here to switch back) |
+| Close icon | Closes only the shield. **The guard keeps working** |
 
 </div>
 
-At the top of the menu, under the IP, you also see the **country** Claude sees you in (e.g. "کشور: هلند" = Country: Netherlands). It is asked from Claude's own servers and Cloudflare, so it is exactly what Claude sees, not the label your VPN app puts on the server.
+At the top of the menu, under the IP, you also see the **country** Claude sees you in (e.g. "Country: Netherlands"). It is asked from Claude's own servers and Cloudflare, so it is exactly what Claude sees, not the label your VPN app puts on the server.
 
 ### Full check
 
-<p align="center"><img src="docs/images/fullcheck-good-dark.png" alt="Full check"></p>
+<p align="center"><img src="docs/images/fullcheck-good-dark-en.png" alt="Full check"></p>
 
 One click and the guard checks everything through the VPN (takes a few seconds):
 
@@ -235,7 +236,7 @@ One click and the guard checks everything through the VPN (takes a few seconds):
 
 </div>
 
-Green = fine, orange = a note, red = a problem, grey = not checked. **"کپی گزارش"** (Copy report) copies the result.
+Green = fine, orange = a note, red = a problem, grey = not checked. **Copy report** copies the result.
 
 > 🔒 If the VPN's IP is wrong, Claude's servers are **deliberately not asked**, so even this check never shows a wrong IP to Claude.
 
@@ -262,10 +263,10 @@ It first checks that the VPN is connected and the IP is correct. If not, it show
 For example, your server changed and you got a new IP:
 
 1. Connect the VPN to the new server.
-2. Click the shield → **تغییر IP مجاز…** (Change allowed IP…).
-3. Press **همین IP فعلی** (Use current IP), or type the IP, then **ذخیره** (Save).
+2. Click the shield → **Change allowed IP…**.
+3. Press **Use current IP**, or type the IP, then **Save**.
 
-<p align="center"><img src="docs/images/dialog-dark.png" alt="Change IP window"></p>
+<p align="center"><img src="docs/images/dialog-dark-en.png" alt="Change IP window"></p>
 
 That's it. A few seconds later the shield turns green.
 
@@ -284,9 +285,9 @@ Meaning: whenever your exit IP is **one of these**, Claude is allowed. You choos
 <a id="report"></a>
 ## 7. The report window
 
-Click the shield → **گزارش** (Report), or double-click the shield:
+Click the shield → **Report**, or double-click the shield:
 
-<p align="center"><img src="docs/images/log-dark.png" alt="Report window"></p>
+<p align="center"><img src="docs/images/log-dark-en.png" alt="Report window"></p>
 
 <div align="center">
 
@@ -294,11 +295,11 @@ Click the shield → **گزارش** (Report), or double-click the shield:
 |:---:|:---:|
 | Last 7 days | One-week summary: which countries you connected from, how many different IPs, how many times the VPN's own IP changed, and how many times Claude was closed. More than one country here means the VPN sometimes connected to a server in another country (Claude was closed at that time) |
 | Three numbers at the top | That day's stats: times Claude was closed · times the VPN's own IP changed (the VPN connected to another server; Claude was closed or blocked at that time) · times the internet dropped but Claude stayed open |
-| روز قبل / روز بعد | Previous day / next day |
+| Previous day / Next day | Move between days |
 | The list | Everything that happened that day, newest on top |
-| کپی | Copy that day's report |
-| ذخیره‌ی این روز | Save that day's report as a text file |
-| ؟ راهنما | Hover to see what the colors mean |
+| Copy | Copy that day's report |
+| Save this day | Save that day's report as a text file |
+| ? Help | Hover to see what the colors mean |
 
 </div>
 
@@ -348,7 +349,7 @@ When your VPN app connects to a different server, this happens:
 
 So the VPN's own IP changed, but Claude never sent a request from that IP and never saw it.
 
-> 💡 When the report says **"IP خود VPN عوض شد"** (the VPN's IP changed), it means your VPN app connected to another server and the guard closed or blocked Claude because of it. **It does NOT mean Claude connected with that IP.**
+> 💡 When the report says **"the VPN's exit IP changed"**, it means your VPN app connected to another server and the guard closed or blocked Claude because of it. **It does NOT mean Claude connected with that IP.**
 
 > ℹ️ This tool does not choose which server your VPN connects to; that is up to your VPN app and provider. The tool makes sure Claude only talks through the allowed IP. If your VPN's IP changes often, ask your provider for a config whose exit IP is always the same.
 
@@ -408,8 +409,8 @@ It asks if you are sure; click **Yes**. Everything is removed: the guard, the sh
 <summary><b>Claude does not open: "the VPN is not connected, or your IP is not the allowed one"</b></summary>
 
 1. Make sure the VPN is connected to the right server.
-2. Click the shield → **چک دوباره IP** (Check IP again).
-3. If your server got a new IP, save it with **تغییر IP مجاز…** (Change allowed IP…).
+2. Click the shield → **Check IP again**.
+3. If your server got a new IP, save it with **Change allowed IP…**.
 
 </details>
 
@@ -431,8 +432,8 @@ Click the **^** arrow next to the clock. If it isn't there either, double-click 
 <summary><b>Claude keeps getting closed</b></summary>
 
 Open the report window and look at the reason:
-- **"IP خود VPN عوض شد"** (the VPN's IP changed): your VPN app connected to another server, so Claude was closed or blocked. Pick the right server, or add that server's IP if it should be allowed too.
-- **"VPN قطع شد"** (VPN dropped) / **"شبکه یا سرور VPN عوض شد"** (network or VPN server changed): your VPN or internet connection is unstable.
+- **"the VPN's exit IP changed"**: your VPN app connected to another server, so Claude was closed or blocked. Pick the right server, or add that server's IP if it should be allowed too.
+- **"the VPN dropped"** / **"the network or VPN server changed"**: your VPN or internet connection is unstable.
 
 </details>
 
