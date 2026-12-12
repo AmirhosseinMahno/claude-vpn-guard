@@ -1,0 +1,14 @@
+name: "💡 پیشنهاد / Feature request"
+description: "یه ایده برای بهتر شدن ابزار / An idea to make the tool better"
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: "پیشنهادت چیه؟ / What is your idea?"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: "چرا به درد می‌خوره؟ / Why would it help?"
