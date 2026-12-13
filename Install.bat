@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 rem Claude VPN Guard - installer. Double-click this file.
 cd /d "%~dp0"
 if not exist "%~dp0app\installer.ps1" (
@@ -15,4 +15,4 @@ if %errorlevel% neq 0 (
   exit /b
 )
 powershell.exe -NoProfile -Command "Get-ChildItem -LiteralPath '%~dp0app' -File | Unblock-File" >nul 2>&1
-start "" powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0app\installer.ps1"
+start "" conhost.exe --headless powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0app\installer.ps1"

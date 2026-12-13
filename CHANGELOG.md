@@ -1,5 +1,9 @@
 ﻿# Changelog
 
+## 1.2.1
+
+- No more empty PowerShell window: when Windows Terminal is the default terminal (Windows 11), the guard and the shield showed a blank window, and closing it made the shield come back every 30 seconds. Everything now runs through `conhost.exe --headless` (no window at all), including the shortcuts and the install window's background steps.
+
 ## 1.2.0
 
 - The shield, its windows, notifications, the full check, the report and the saved report are now fully in English or fully in Persian, never mixed. The language picked in the install window is kept, and the shield menu has an "English / فارسی" item to switch at any time.
