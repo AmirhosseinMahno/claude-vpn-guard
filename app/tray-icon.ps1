@@ -262,7 +262,7 @@ Set-MenuTheme
 $menu.add_Opening({ Set-MenuTheme; [void](Update-Tray) })
 $menu.add_Opened({ [GuardMenuRenderer]::RoundCorners($menu.Handle) })
 
-$miOpen.add_Click({ Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Launcher`"" })
+$miOpen.add_Click({ Start-Process conhost.exe -ArgumentList "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Launcher`"" })
 $miCheck.add_Click({ Start-IPCheck })
 $script:KeepOpen = $false
 $menu.add_ItemClicked({ param($s, $e) $script:KeepOpen = ($e.ClickedItem -eq $miCheck) })
@@ -295,7 +295,7 @@ $miLang.add_Click({
     try { [System.IO.File]::WriteAllText($LangFile, $(if ($script:IsFa) { 'en' } else { 'fa' })) } catch { return }
     $tray.Visible = $false
     try { $mutex.ReleaseMutex(); $mutex.Dispose() } catch { }
-    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+    Start-Process conhost.exe -ArgumentList "--headless powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
     [System.Windows.Forms.Application]::Exit()
 })
 $miExit.add_Click({

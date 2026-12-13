@@ -11,7 +11,7 @@ param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'ClaudeVpnGuard')
 )
 $ErrorActionPreference = 'Stop'
-$Version = '1.2.0'
+$Version = '1.2.1'
 $src     = $PSScriptRoot
 $dataDir = Join-Path $env:ProgramData 'ClaudeVpnGuard'
 $files   = 'guard.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'setup.ps1', 'uninstall.ps1', 'installer.ps1'
@@ -85,12 +85,14 @@ try {
     # ---------- 6) start at logon: the guard (elevated) and the tray icon (normal user) ----------
     Out-Line 'STEP:tasks'
     $trig = New-ScheduledTaskTrigger -AtLogOn -User $user
-    $a  = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$guard`""
+    # "conhost.exe --headless" runs PowerShell with no window at all. Plain "powershell -WindowStyle Hidden" still shows
+    # an empty window when Windows Terminal is the default terminal (Windows 11), and closing that window would end the program.
+    $a  = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$guard`""
     $pr = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
     $s  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
     Register-ScheduledTask -TaskName 'ClaudeVpnGuard' -Action $a -Trigger $trig -Principal $pr -Settings $s -Description 'Claude VPN Guard: Claude only through the allowed VPN exit IP' -Force | Out-Null
     $tray = Join-Path $InstallDir 'tray-icon.ps1'
-    $ta = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$tray`""
+    $ta = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$tray`""
     $tp = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
     # restart the tray icon if Windows ends it by mistake (closing it from its menu exits normally and is not restarted)
     $ts = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
@@ -104,12 +106,13 @@ try {
         "$profilePath\AppData\Local\AnthropicClaude\claude.exe",
         "$profilePath\AppData\Local\Programs\Claude\Claude.exe"
     ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $claudeIcon) { $claudeIcon = "$env:SystemRoot\System32\imageres.dll,101" }
     $shield = "$env:SystemRoot\System32\imageres.dll,101"
     function New-Shortcut($path, $script, $icon, $desc, [switch]$Sta) {
         $l = $sh.CreateShortcut($path)
-        $l.TargetPath = 'powershell.exe'
+        $l.TargetPath = "$env:SystemRoot\System32\conhost.exe"   # no window, see the note at the tasks above
         $staArg = if ($Sta) { '-STA ' } else { '' }
-        $l.Arguments = "-NoProfile $staArg-ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`""
+        $l.Arguments = "--headless powershell.exe -NoProfile $staArg-ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`""
         $l.WindowStyle = 7; $l.Description = $desc
         if ($icon) { $l.IconLocation = $icon }
         $l.Save()
@@ -122,7 +125,7 @@ try {
     New-Shortcut (Join-Path $menu 'Claude (VPN).lnk') $launcher $claudeIcon 'Open Claude only if the VPN exit IP is the allowed one'
     New-Shortcut (Join-Path $menu 'Claude VPN Guard.lnk') $tray $shield 'Status icon next to the clock (opens the report if it is already running)' -Sta
     $u = $sh.CreateShortcut((Join-Path $menu 'Uninstall Claude VPN Guard.lnk'))
-    $u.TargetPath = 'powershell.exe'; $u.Arguments = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$InstallDir\uninstall.ps1`""
+    $u.TargetPath = "$env:SystemRoot\System32\conhost.exe"; $u.Arguments = "--headless powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$InstallDir\uninstall.ps1`""
     $u.IconLocation = "$env:SystemRoot\System32\imageres.dll,84"; $u.WindowStyle = 7; $u.Save()
     foreach ($g in @(@('README.md', 'Guide (فارسی).lnk'), @('README.en.md', 'Guide (English).lnk'))) {
         $p = Join-Path $InstallDir $g[0]
@@ -136,8 +139,8 @@ try {
     $vals = @{
         DisplayName = 'Claude VPN Guard'; DisplayVersion = $Version; Publisher = 'Claude VPN Guard (unofficial, open source)'
         InstallLocation = $InstallDir; DisplayIcon = "$env:SystemRoot\System32\imageres.dll,101"
-        UninstallString = "powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$InstallDir\uninstall.ps1`""
-        QuietUninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$InstallDir\uninstall.ps1`" -Quiet"
+        UninstallString = "conhost.exe --headless powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$InstallDir\uninstall.ps1`""
+        QuietUninstallString = "conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$InstallDir\uninstall.ps1`" -Quiet"
     }
     foreach ($n in $vals.Keys) { Set-ItemProperty -Path $k -Name $n -Value $vals[$n] }
     Set-ItemProperty -Path $k -Name NoModify -Value 1 -Type DWord; Set-ItemProperty -Path $k -Name NoRepair -Value 1 -Type DWord

@@ -15,7 +15,7 @@ function Show-Msg($text, $buttons = 'OK', $icon = 'Information') {
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) {
     $q = if ($Quiet) { ' -Quiet' } else { '' }
-    try { Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"$q" } catch { }
+    try { Start-Process conhost.exe -Verb RunAs -ArgumentList "--headless powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"$q" } catch { }
     exit 0
 }
 
@@ -70,7 +70,7 @@ Remove-Item 'HKCU:\Software\Classes\AppUserModelId\ClaudeVpnGuard.Shield' -Recur
 Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue
 if ($PSScriptRoot -eq $installDir) {
     # this script runs from the folder being deleted -> delete it a moment after we exit
-    Start-Process cmd.exe -WindowStyle Hidden -ArgumentList "/c ping -n 3 127.0.0.1 >nul & rmdir /s /q `"$installDir`""
+    Start-Process conhost.exe -ArgumentList "--headless cmd.exe /c ping -n 3 127.0.0.1 >nul & rmdir /s /q `"$installDir`""
 } else {
     Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -16,7 +16,7 @@ $App      = $PSScriptRoot
 $Setup    = Join-Path $App 'setup.ps1'
 $Guard    = Join-Path $App 'guard.ps1'
 $DataDir  = Join-Path $env:ProgramData 'ClaudeVpnGuard'
-$Version  = '1.2.0'
+$Version  = '1.2.1'
 $Tmp      = Join-Path $env:TEMP ("cvg-install-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $Tmp -Force | Out-Null
 
@@ -229,7 +229,12 @@ $script:Job = $null
 function Start-Child($kind, $argLine) {
     $out = Join-Path $Tmp "$kind.out"
     if (Test-Path $out) { Remove-Item $out -Force }
-    $p = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $argLine" -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError (Join-Path $Tmp "$kind.err")
+    # CreateNoWindow: no window at all (with Windows Terminal as the default terminal, a "hidden" console still shows one)
+    $si = New-Object System.Diagnostics.ProcessStartInfo
+    $si.FileName = "$env:SystemRoot\System32\cmd.exe"
+    $si.Arguments = "/s /c `"powershell.exe -NoProfile -ExecutionPolicy Bypass -File $argLine > `"$out`" 2> `"$(Join-Path $Tmp "$kind.err")`"`""
+    $si.UseShellExecute = $false; $si.CreateNoWindow = $true
+    $p = [System.Diagnostics.Process]::Start($si)
     $null = $p.Handle   # keeps the exit code readable later
     $script:Job = @{ Kind = $kind; P = $p; Out = $out; Seen = 0 }
 }

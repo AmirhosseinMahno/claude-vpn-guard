@@ -819,7 +819,7 @@ while ($true) {
             if ((Get-Item $self).LastWriteTimeUtc -ne $selfTime) {
                 Write-GuardLog 'guard.ps1 changed -> reloading'
                 $sync.Run = $false
-                Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`""
+                Start-Process conhost.exe -ArgumentList "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`""
                 $mutex.ReleaseMutex(); exit 0
             }
         }
