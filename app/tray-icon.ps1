@@ -86,14 +86,29 @@ $Icons = @{
 }
 
 # ---------- read the guard's status ----------
+# "off" only when the guard has really been silent for a while. A single failed read (the guard was just
+# replacing the file), or the computer waking up from sleep, must not show "the guard is not running".
+$script:GoodStatus = $null; $script:GoodAt = [DateTime]::MinValue; $script:LastPoll = Get-Date; $script:ResumeAt = Get-Date
 function Get-GuardStatus {
-    try {
-        $s = [System.IO.File]::ReadAllText($StatusFile) | ConvertFrom-Json
-        $age = ((Get-Date) - [DateTime]::Parse($s.time)).TotalSeconds
-        if ($age -gt 8) { return @{ State = 'off' } }   # guard writes every 2 s; stale -> not running
-        $state = if ($s.allowed) { 'ok' } else { 'blocked' }
-        return @{ State = $state; Why = $s.why; ExitIP = $s.exitIP; Country = "$($s.country)"; ForcedDone = "$($s.forcedDone)"; Allowed = @($s.allowedIPs); Claude = $s.claudeRunning }
-    } catch { return @{ State = 'off' } }
+    $now = Get-Date
+    if (($now - $script:LastPoll).TotalSeconds -gt 8) { $script:ResumeAt = $now }   # the tray itself was paused (sleep)
+    $script:LastPoll = $now
+    $r = $null
+    for ($try = 0; $try -lt 3 -and -not $r; $try++) {
+        try {
+            $s = [System.IO.File]::ReadAllText($StatusFile) | ConvertFrom-Json
+            $age = ($now - [DateTime]::Parse($s.time)).TotalSeconds
+            if ($age -le 8) {   # guard writes every 2 s
+                $state = if ($s.allowed) { 'ok' } else { 'blocked' }
+                $r = @{ State = $state; Why = $s.why; ExitIP = $s.exitIP; Country = "$($s.country)"; ForcedDone = "$($s.forcedDone)"; Allowed = @($s.allowedIPs); Claude = $s.claudeRunning }
+            } else { break }
+        } catch { Start-Sleep -Milliseconds 50 }
+    }
+    if ($r) { $script:GoodStatus = $r; $script:GoodAt = $now; return $r }
+    $grace = ($now - $script:ResumeAt).TotalSeconds -lt 20
+    if ($script:GoodStatus -and ((($now - $script:GoodAt).TotalSeconds -lt 15) -or $grace)) { return $script:GoodStatus }
+    if ($grace) { return @{ State = 'blocked'; Why = 'netchange' } }   # just started or woke up: the guard is catching up
+    return @{ State = 'off' }
 }
 # country code (from Cloudflare, the same servers Claude sits behind) -> Persian name
 $CountryNames = @{
@@ -1048,7 +1063,7 @@ function Show-LogWindow {
     $w = New-LogWindow; $w.Show(); $w.Activate()
 }
 
-$script:last = $null
+$script:last = $null; $script:TrayStart = Get-Date   # no pop-ups in the first seconds after start (the guard is still starting)
 function Update-Tray {
     $s = Get-GuardStatus
     $title = switch ($s.State) { 'ok' { T 'Claude آزاده' 'Claude is allowed' } 'blocked' { T 'Claude مسدوده' 'Claude is blocked' } default { T 'نگهبان روشن نیست!' 'The guard is not running!' } }
@@ -1090,7 +1105,7 @@ function Update-Tray {
     $tip = "Claude VPN Guard`n" + $line2
     $tray.Text = if ($tip.Length -gt 63) { $tip.Substring(0, 63) } else { $tip }
     $key = "$($s.State)|$($s.Why)"
-    if ($null -ne $script:last -and $key -ne $script:last -and $s.State -ne $script:lastState) {
+    if ($null -ne $script:last -and $key -ne $script:last -and $s.State -ne $script:lastState -and ((Get-Date) - $script:TrayStart).TotalSeconds -gt 20) {
         Show-Toast $title $reason $(if ($s.State -eq 'ok') { 'Info' } else { 'Warning' })
     }
     $script:last = $key; $script:lastState = $s.State

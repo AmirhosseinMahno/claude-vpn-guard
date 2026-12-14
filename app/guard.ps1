@@ -837,7 +837,15 @@ while ($true) {
         $obj = [ordered]@{ allowed = [bool]$allowedNow; why = $why; exitIP = [string]$sync.ExitIP; country = $country; forcedDone = [string]$sync.ForcedDone
                            allowedIPs = @(Get-AllowedExitIPs); claudeRunning = [bool]$sync.ClaudeRunning
                            time = (Get-Date).ToString('o') }
-        try { [System.IO.File]::WriteAllText("$StatusFile.tmp", ($obj | ConvertTo-Json -Compress)); Move-Item "$StatusFile.tmp" $StatusFile -Force } catch { }
+        # File.Replace swaps the file in one step, so the tray never finds it missing or half written
+        try {
+            [System.IO.File]::WriteAllText("$StatusFile.tmp", ($obj | ConvertTo-Json -Compress))
+            if ([System.IO.File]::Exists($StatusFile)) {
+                # [NullString]: a plain $null would become "" and fail. If the swap fails anyway, fall back to the old way.
+                try { [System.IO.File]::Replace("$StatusFile.tmp", $StatusFile, [NullString]::Value) } catch { Move-Item "$StatusFile.tmp" $StatusFile -Force }
+            }
+            else { [System.IO.File]::Move("$StatusFile.tmp", $StatusFile) }
+        } catch { $lastStatusAt = [DateTime]::MinValue }   # try again on the next round (100 ms)
     }
     Start-Sleep -Milliseconds $IntervalMs
 }

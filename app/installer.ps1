@@ -16,7 +16,7 @@ $App      = $PSScriptRoot
 $Setup    = Join-Path $App 'setup.ps1'
 $Guard    = Join-Path $App 'guard.ps1'
 $DataDir  = Join-Path $env:ProgramData 'ClaudeVpnGuard'
-$Version  = '1.2.1'
+$Version  = '1.2.2'
 $Tmp      = Join-Path $env:TEMP ("cvg-install-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $Tmp -Force | Out-Null
 
