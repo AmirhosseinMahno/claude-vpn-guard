@@ -1,5 +1,10 @@
 ﻿# Changelog
 
+## 1.2.2
+
+- No more false "The guard is not running!" pop-ups. The guard now swaps its status file in one step, and the shield shows "off" only when the guard has really been silent for 15 seconds (a single unlucky read, or waking up from sleep, no longer counts).
+- No pop-up in the first seconds after Windows starts, while the guard is still starting.
+
 ## 1.2.1
 
 - No more empty PowerShell window: when Windows Terminal is the default terminal (Windows 11), the guard and the shield showed a blank window, and closing it made the shield come back every 30 seconds. Everything now runs through `conhost.exe --headless` (no window at all), including the shortcuts and the install window's background steps.
