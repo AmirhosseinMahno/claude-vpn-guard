@@ -1,7 +1,44 @@
-﻿# Changelog
+# Changelog
 
-## 1.2.2
+## 1.3.0
 
+<div dir="rtl">
+
+‏• **قفل تنظیمات:** ‏IP مجاز، کارت‌های VPN و آدرس‌های Claude به پوشه‌ی `config` رفتن که فقط ادمین می‌تونه عوضش کنه. تغییر IP از منوی سپر حالا یه بار اجازه‌ی ویندوز (UAC) می‌خواد، و هیچ برنامه‌ی دیگه‌ای نمی‌تونه یواشکی IP خودش رو مجاز کنه.
+
+‏• **نگهبانِ نگهبان:** یه برنامه‌ی کوچیک با دسترسی SYSTEM. اگه نگهبان از کار بیفته، حداکثر بعد از ۶ ثانیه Claude رو روی همه‌ی کارت‌های شبکه می‌بنده، تا وقتی نگهبان برگرده و IP رو تأیید کنه.
+
+‏• **بعد از روشن شدن نگهبان، تا IP یک بار تأیید نشده، Claude آزاد نمیشه** (حالت مهلت فقط بعد از اولین تأیید).
+
+‏• **مصرف پردازنده خیلی کمتر:** به‌جای بررسی کامل در هر ۱۰۰ میلی‌ثانیه، خود ویندوز تغییر شبکه رو فوراً خبر میده. بررسی فایروال هم به‌جای هر ۵ ثانیه، فقط موقع تغییر یا هر یک دقیقه انجام میشه.
+
+‏• **قفل مرورگر:** وقتی Claude مسدوده، سایت Claude توی Chrome، Edge و Brave هم باز نمیشه، و تب claude.aiای که از قبل باز بوده هم همون لحظه قطع میشه (سایت‌های Claude از مسیر پراکسی بیرون کشیده میشن و اتصال‌های باز مرورگر به پراکسی قطع میشن).
+
+‏• **راهنمای صادق‌تر:** دقیقاً نوشته شده ابزار چی رو تضمین می‌کنه و چی رو نه.
+
+‏• **گزارش کم‌حرف‌تر:** هر بار مسدود شدن یه خط موقع شروع داره و یه خط خلاصه موقع آزاد شدن (چقدر طول کشید و در این مدت چی شد). وسطش فقط سرور اشتباهِ تازه یه خط جدا می‌گیره.
+
+‏• **میانبر «Claude (VPN)» فوری جواب میده:** وضعیت رو از خود نگهبان می‌خونه و اگه Claude باز نشه، دلیل دقیقش رو میگه.
+
+‏• **اگه Claude موقع مسدودی باز بشه و نگهبان ببندتش،** یه پیام کنار ساعت میگه چرا.
+
+‏• **‏`guard.ps1 -DryRun`** همه‌ی برنامه‌هایی که قانون فایروال دارن رو نشون میده، حتی وقتی بازشون نکردی.
+
+‏• **ظاهر:** دکمه‌ی «ذخیره»ی IP علامت اجازه‌ی ویندوز رو داره، «روز بعد/قبل» وقتی روز دیگه‌ای نیست کم‌رنگ میشه، نوار پیشرفت نصب واقعاً پر میشه، عددها توی متن فارسی فارسی‌ان، و «بررسی کامل» نگهبانِ نگهبان و قفل تنظیمات رو هم نشون میده.
+
+</div>
+
+- Settings (allowed IPs, VPN adapters, learned Claude addresses) moved to the admin-only `config` folder. Changing the IP from the shield asks for UAC.
+- New SYSTEM watchdog: blocks Claude on all adapters if the guard stops answering for 6 s (fail closed).
+- After a guard start, Claude is not allowed until the exit IP has been verified once.
+- Much lower CPU: event-driven network watch (route/interface/address notifications), firewall refresh on change or once a minute.
+- Browser lock while Claude is blocked: Claude's sites are put on the system proxy bypass list (so they hit the firewall), browser connections to the local VPN proxy are reset (an open claude.ai tab is cut at once), and Chrome/Edge/Brave get a URLBlocklist policy. The firewall + browser part runs in the main thread within a fraction of a second, and a registry watcher puts the bypass back within milliseconds if the VPN app rewrites the proxy settings. All removed when the IP is verified again. The lockdown rule now also covers learned Claude addresses.
+- Honest README section on what is and is not guaranteed.
+- Event log: one line when a block starts and one summary line when it ends (duration and what happened meanwhile); in between only a new wrong server IP gets its own line.
+- "Claude (VPN)" shortcut answers at once from the guard's status and says exactly why Claude was not opened.
+- If Claude is opened while blocked and the guard closes it, a notification says why.
+- `guard.ps1 -DryRun` also lists the programs that already have a firewall rule (programs.txt).## 1.2.2
+- Looks: the IP Save button shows the Windows permission shield, "Previous/Next day" are dimmed when there is no other day, the installer progress bar really fills, Persian text uses Persian digits for counts, and the full check also shows the backup watchdog and the settings lock. Texts no longer claim "every 0.1 s"; the installer intro says what is guaranteed.
 - No more false "The guard is not running!" pop-ups. The guard now swaps its status file in one step, and the shield shows "off" only when the guard has really been silent for 15 seconds (a single unlucky read, or waking up from sleep, no longer counts).
 - No pop-up in the first seconds after Windows starts, while the guard is still starting.
 

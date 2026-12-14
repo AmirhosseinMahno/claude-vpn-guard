@@ -1,4 +1,4 @@
-﻿<p align="center"><img src="docs/images/banner-en.png" alt="Claude VPN Guard" width="100%"></p>
+<p align="center"><img src="docs/images/banner-en.png" alt="Claude VPN Guard" width="100%"></p>
 
 # 🛡️ Claude VPN Guard
 
@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-1.2.2-2563eb" alt="version">
+<img src="https://img.shields.io/badge/version-1.3.0-2563eb" alt="version">
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
 <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell&logoColor=white" alt="PowerShell 5.1">
 <img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT">
@@ -18,7 +18,7 @@
 **[Persian guide → README.md](README.md)**
 
 A free, open-source Windows tool that makes sure **Claude** only works while you are connected through your **VPN** with **your own allowed IP address**.
-If the VPN drops, the IP changes, or you connect to a different server, Claude is stopped at that very moment, so not even one request reaches Claude from the wrong IP.
+If the VPN drops, the IP changes, or you connect to a different server, Claude is stopped. If the VPN drops, the firewall blocks Claude from the very first moment. If the VPN app jumps to another server without dropping, the guard usually notices within about one second (the details are written honestly below).
 
 > ⚠️ This is an **unofficial** tool. It is not made by, endorsed by, or connected to Anthropic (the company behind Claude).
 
@@ -37,7 +37,7 @@ If the VPN drops, the IP changes, or you connect to a different server, Claude i
 | | Feature |
 |:---:|:---:|
 | 🧱 | **Always-on wall:** outside the VPN, Claude cannot send a single packet (Windows' own firewall) |
-| ⚡ | **Reacts in a fraction of a second:** watches the network every 0.1 s and closes Claude on any change |
+| ⚡ | **Reacts in a fraction of a second:** Windows reports every network change at once; the guard cuts Claude off the network first, then closes it |
 | 🎯 | **Only your allowed IP:** the exit IP is checked with 4 separate services and with Claude's own servers |
 | 🌍 | **The country Claude sees:** the real one, not the label on the VPN server |
 | 🩺 | **One-click full check:** 9 protection layers with green ticks or red crosses |
@@ -91,7 +91,7 @@ Say you only use Claude through one specific server (for example your VPN's Neth
 
 1. **Firewall wall:** anything that tries to reach Claude's servers *without* the VPN (directly over Wi-Fi or cable) is always blocked by Windows' own firewall.
 2. **Safe DNS:** Claude's web addresses are only looked up through the VPN, never through your normal internet provider.
-3. **Always-awake guard:** checks the network every 0.1 seconds. On any change it first blocks Claude, then checks the IP again.
+3. **Always-awake guard:** Windows tells it about every network change at once. On any change it first blocks Claude, then checks the IP again.
 4. **IP check:** while Claude is open, the exit IP is checked every second (through the VPN itself). If it is not the allowed IP, Claude is closed.
 5. **Only Claude:** every other app and website keeps working normally.
 
@@ -363,6 +363,16 @@ So the VPN's own IP changed, but Claude never sent a request from that IP and ne
 
 So if the VPN drops, every attempt Claude makes to connect hits this wall from the very first millisecond. Closing Claude is an **extra** layer. Connections that were already open were built on the VPN itself and die with it; they cannot continue over Wi-Fi.
 
+### What exactly does this tool guarantee, and what not?
+
+Honestly:
+
+- **Guaranteed:** while the VPN is down, Claude has no way out over Wi-Fi or cable (the firewall wall, from moment zero).
+- **Guaranteed:** if the guard itself stops, a small watchdog (running as SYSTEM) blocks Claude on all adapters within 6 seconds at most, until the guard is back and has verified the IP again.
+- **Browsers too:** a browser does not talk to Claude itself, it talks to the VPN app's proxy, so the firewall alone cannot tell a claude.ai tab apart. So while Claude is blocked, the guard also takes Claude's sites off the proxy (they then hit the firewall wall), ends the browsers' open connections to the proxy (so an open tab is cut at once; all within a fraction of a second, and if the VPN app rewrites the proxy settings when it reconnects, the lock is back within milliseconds), and tells Chrome, Edge and Brave through the official Windows policy not to open Claude's sites. While blocked, Chrome may say it is "managed by your organization"; that is this lock, and it is removed when the IP is right again. Firefox is covered when it uses the system proxy settings (its default).
+- **Almost instant, but not zero:** if the VPN app jumps to another server **without dropping** (same adapter, same proxy port), Windows sees no change. Only the IP check notices, which runs every 1 s while Claude is open (plus a check with Claude's own servers every 5 s). So in this one case Claude may talk to the new server for about a second. If that matters to you, turn off automatic server switching in your VPN app.
+- **Outside this tool:** the IP is only one signal. Windows time zone and language, the country of the card and phone number on your Claude account, and what you write in chats also show where you are. This tool only controls the network path.
+
 ### What do yellow and orange mean in the report?
 
 <div align="center">
@@ -440,7 +450,7 @@ Open the report window and look at the reason:
 <details>
 <summary><b>The installer says "No connected VPN was found", but my VPN is connected</b></summary>
 
-Some VPNs use a network adapter name the tool doesn't recognise. You can type the IP manually and continue. After installing, if the shield stays red, find your VPN adapter's name (PowerShell: `Get-NetAdapter`) and write it on one line in `C:\ProgramData\ClaudeVpnGuard\tunnel-adapters.txt`.
+Some VPNs use a network adapter name the tool doesn't recognise. You can type the IP manually and continue. After installing, if the shield stays red, find your VPN adapter's name (PowerShell: `Get-NetAdapter`) and write it on one line in `C:\ProgramData\ClaudeVpnGuard\config\tunnel-adapters.txt` (this folder is admin-only: open Notepad with "Run as administrator").
 
 </details>
 
@@ -493,7 +503,7 @@ The last two (Cloudflare) are used only to learn the IP's **country**. All setti
 |:---:|:---:|
 | Program files (only admins can change them) | `C:\Program Files\ClaudeVpnGuard` |
 | Settings and reports | `C:\ProgramData\ClaudeVpnGuard` |
-| Allowed IP(s) | `C:\ProgramData\ClaudeVpnGuard\allowed-exit-ips.txt` |
+| Allowed IP(s) (admin-only) | `C:\ProgramData\ClaudeVpnGuard\config\allowed-exit-ips.txt` |
 | Simple report | `C:\ProgramData\ClaudeVpnGuard\events.log` |
 | Technical log (milliseconds) | `C:\ProgramData\ClaudeVpnGuard\guard.log` |
 | IP and country history | `C:\ProgramData\ClaudeVpnGuard\ip-history.log` |
@@ -526,7 +536,7 @@ flowchart LR
     C["Claude apps<br/>Claude.exe · claude.exe · cowork-svc"] -->|"Wi-Fi / Ethernet"| FW{{"Windows Firewall<br/>ClaudeVpnGuard-Block-*"}}
     FW -->|"always blocked"| X["Internet with your real IP"]
     C -->|"VPN tunnel or 127.0.0.1 proxy"| V["VPN app"] --> S["VPN server<br/>allowed exit IP"] --> A["Claude servers"]
-    G["guard.ps1<br/>elevated task"] -.->|"every 100 ms"| N["proxy + route watch"]
+    G["guard.ps1<br/>elevated task"] -.->|"on every change (Windows notifications)"| N["proxy + route watch"]
     G -.->|"every 1 s, through the VPN"| S
     G -.->|"wrong IP / any change"| K["kill Claude + Lockdown rule"]
 ```
@@ -538,7 +548,8 @@ flowchart LR
 | Always-on wall | Outbound Block rules for `Claude.exe`, `cowork-svc.exe` and `claude.exe` (Claude Code) on every adapter that is not a VPN, plus a block of Anthropic's ranges (`160.79.104.0/21`, `2607:6bc0::/48`) and the Claude-only DNS servers for **all programs** on those adapters. Always on, whether the guard runs or not |
 | Lockdown | While the exit IP is not verified, an extra Block rule for the Claude programs on **all** adapters (even the VPN) |
 | Safe DNS | Windows NRPT rule: Claude's domains are resolved only through `9.9.9.9` / `149.112.112.112`, which are blocked outside the VPN, so your ISP's DNS never sees Claude's names |
-| Network watch | Every 100 ms: the system proxy (registry) and the adapter the route to a Claude server uses (`GetBestInterface`). Any change = blocked at once + re-check |
+| Network watch | Windows reports every route, adapter or address change at once (`NotifyRouteChange2`, `NotifyIpInterfaceChange`, `NotifyUnicastIpAddressChange`), and the system proxy is read from the registry every 100 ms. Only when something changed (and once a second to be safe) the full check runs: the proxy and the adapter the route to a Claude server uses (`GetBestInterface`). Any change = blocked at once + re-check |
+| Watchdog | `watchdog.ps1` runs as SYSTEM from Windows start. If the guard does not write its heartbeat (`config\heartbeat`) for 6 s, it puts the Lockdown rules on all adapters. Only the guard opens them again, after verifying the IP |
 | Exit-IP check | Every 1 s while Claude runs, every 10 s otherwise. Two services at once, the other two if they don't answer. While Claude runs, a second opinion every 5 s from Claude's own `cdn-cgi/trace` |
 | Grace mode | If nothing answers (not even Claude's servers) but the network did not change, nothing gets out: Claude stays open and the first answer decides (right IP = carry on, wrong IP = close at once) |
 | Closing | `Stop-Process` on every Claude process. The time since the last good check and Claude's open connections are written to `guard.log` |
@@ -548,7 +559,7 @@ flowchart LR
 
 </div>
 
-**Privileges and security:** the guard runs elevated, the shield runs as a normal user. Program files live in `Program Files` (admin-only). `ProgramData\ClaudeVpnGuard` is writable by users so the shield can change the allowed IP without admin rights. Honestly: that also means a program running under your account could change that file.
+**Privileges and security:** the guard runs elevated, the shield runs as a normal user. Program files live in `Program Files` (admin-only). The settings that decide what is allowed (allowed IP, VPN adapters, Claude addresses) live in `ProgramData\ClaudeVpnGuard\config`, which only admins can change. That is why changing the IP from the shield asks Windows for permission (UAC) once: no other program can quietly allow its own IP. The rest of the folder (reports and the shield's flags) stays writable for the shield.
 **Files in the `app` folder:**
 
 <div align="center">
@@ -556,6 +567,7 @@ flowchart LR
 | File | Purpose |
 |:---:|:---:|
 | `guard.ps1` | The guard: firewall, DNS, IP checks, closing Claude |
+| `watchdog.ps1` | Watchdog (SYSTEM): blocks Claude everywhere if the guard stops answering |
 | `tray-icon.ps1` | Shield next to the clock, menu, report window, change-IP window |
 | `launch-claude.ps1` | The "Claude (VPN)" icon: opens Claude only with the right IP |
 | `installer.ps1` | The install window |
