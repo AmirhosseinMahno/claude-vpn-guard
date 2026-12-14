@@ -18,7 +18,7 @@
 **[Persian guide → README.md](README.md)**
 
 A free, open-source Windows tool that makes sure **Claude** only works while you are connected through your **VPN** with **your own allowed IP address**.
-If the VPN drops, the IP changes, or you connect to a different server, Claude is stopped. If the VPN drops, the firewall blocks Claude from the very first moment. If the VPN app jumps to another server without dropping, the guard usually notices within about one second (the details are written honestly below).
+If the VPN drops, the IP changes, or you connect to a different server, Claude is stopped: both the Claude app and claude.ai in your browser. If the VPN drops, the firewall blocks Claude from the very first moment. If the VPN app jumps to another server without dropping, the guard usually notices within about one second (the details are written honestly below).
 
 > ⚠️ This is an **unofficial** tool. It is not made by, endorsed by, or connected to Anthropic (the company behind Claude).
 
@@ -38,9 +38,11 @@ If the VPN drops, the IP changes, or you connect to a different server, Claude i
 |:---:|:---:|
 | 🧱 | **Always-on wall:** outside the VPN, Claude cannot send a single packet (Windows' own firewall) |
 | ⚡ | **Reacts in a fraction of a second:** Windows reports every network change at once; the guard cuts Claude off the network first, then closes it |
+| 🌐 | **Browsers too:** while Claude is blocked, claude.ai is cut off in Chrome, Edge and Brave as well, even a tab that was already open |
+| 🛟 | **A guard for the guard:** if the guard itself stops, Claude is blocked everywhere within 6 seconds |
 | 🎯 | **Only your allowed IP:** the exit IP is checked with 4 separate services and with Claude's own servers |
 | 🌍 | **The country Claude sees:** the real one, not the label on the VPN server |
-| 🩺 | **One-click full check:** 9 protection layers with green ticks or red crosses |
+| 🩺 | **One-click full check:** 11 protection layers with green ticks or red crosses |
 | 📊 | **Daily and weekly report:** when and why Claude was closed, with colors and stats |
 | 😌 | **No needless closing:** if the internet drops for a moment and comes back with the same IP, Claude stays open |
 | 🔒 | **No data sent anywhere:** nothing about you leaves your computer |
@@ -56,7 +58,7 @@ If the VPN drops, the IP changes, or you connect to a different server, Claude i
 2. [Requirements](#req)
 3. [Installation, step by step](#install)
 4. [After installing: the shield next to the clock](#tray)
-5. [Opening Claude](#open)
+5. [Opening Claude, and what it does to Chrome and other browsers](#open)
 6. [Changing the allowed IP](#ip)
 7. [The report window](#report)
 8. [What happens when the internet or VPN drops?](#drop)
@@ -84,6 +86,7 @@ Say you only use Claude through one specific server (for example your VPN's Neth
 | Connected to another server (IP changed) | ⛔ Claude is closed and cannot open until you are back on the right server |
 | Network changed (e.g. Wi-Fi → phone hotspot) | ⛔ Claude is closed until the IP is checked again |
 | Internet dropped for a moment, came back with the same IP | ✅ Claude **stays open** (no pointless closing) |
+| claude.ai in your browser | Whenever Claude is blocked, it is cut off at the same moment (section 5) |
 
 </div>
 
@@ -91,9 +94,11 @@ Say you only use Claude through one specific server (for example your VPN's Neth
 
 1. **Firewall wall:** anything that tries to reach Claude's servers *without* the VPN (directly over Wi-Fi or cable) is always blocked by Windows' own firewall.
 2. **Safe DNS:** Claude's web addresses are only looked up through the VPN, never through your normal internet provider.
-3. **Always-awake guard:** Windows tells it about every network change at once. On any change it first blocks Claude, then checks the IP again.
+3. **Always-awake guard:** Windows tells it about every network change at once. On any change the guard first cuts Claude off the internet, then closes Claude, then checks the IP again.
 4. **IP check:** while Claude is open, the exit IP is checked every second (through the VPN itself). If it is not the allowed IP, Claude is closed.
-5. **Only Claude:** every other app and website keeps working normally.
+5. **Browser:** while Claude is blocked, claude.ai in your browser stays cut off too (section 5).
+6. **A guard for the guard:** a second small program watches the guard. If the guard stops, it blocks Claude everywhere until the guard is back.
+7. **Only Claude:** every other app and website keeps working normally.
 
 ---
 
@@ -192,6 +197,8 @@ Next to the Windows clock (bottom right) there is a small shield:
 
 </div>
 
+Every time Claude is closed or allowed again, a small notification next to the clock says why (e.g. "VPN is not connected").
+
 > Like other apps, the shield sits under the small **^** arrow next to the clock. To always see it, drag it next to the clock. If it stops for any reason, the guard starts it again within a minute or two. It stays closed only when you close it from its own menu.
 
 **Click the shield** to open the menu:
@@ -230,6 +237,8 @@ One click and the guard checks everything through the VPN (takes a few seconds):
 | The IP Claude's servers see | Do Claude's own servers see the same IP? |
 | Country | Where does Claude see you? |
 | Firewall wall | Does Claude really have no way out outside the VPN? |
+| Backup watchdog | Running, ready to block Claude if the guard stops? |
+| Settings lock | Can the allowed IP only be changed with Windows admin permission? |
 | Safe DNS | Are Claude's names looked up through the VPN? |
 | IPv6 | No leak through IPv6? |
 | Claude | Allowed or blocked right now? |
@@ -249,11 +258,33 @@ To bring the shield back after closing it: double-click the **"Claude VPN Guard"
 
 Best way: the **"Claude (VPN)"** icon on the desktop (or in the Start menu).
 
-It first checks that the VPN is connected and the IP is correct. If not, it shows a message and does not open Claude.
+It asks the guard at once whether the VPN is connected and the IP is correct. If not, it does not open Claude and says exactly why (e.g. "The VPN is not connected" or "The VPN is on a server whose IP is not the allowed one").
 
-> 💡 If you open Claude some other way (e.g. its normal icon), you are still protected: the guard closes Claude whenever the IP is not correct.
+> 💡 If you open Claude some other way (e.g. its normal icon), you are still protected: if the IP is not correct, the guard closes Claude at once and a notification next to the clock says why.
 
-**claude.ai in a browser:** the firewall wall and safe DNS block it outside the VPN as well. The browser itself is not closed, because your other websites must keep working.
+<a id="browser"></a>
+### What does it do to Chrome and other browsers?
+
+If you also use Claude on the **claude.ai** website:
+
+<div align="center">
+
+| Situation | What happens in the browser |
+|:---:|:---:|
+| VPN connected, IP correct | ✅ claude.ai works normally |
+| VPN dropped, or the IP changed | ⛔ claude.ai is cut off at that moment, **even a tab that was already open** |
+| Back on the right server | ✅ The lock is removed by itself. Just reload the page once (F5) |
+
+</div>
+
+A few simple notes:
+
+1. **The tab is not closed, but it is cut off.** The page you already had stays on screen, but nothing leaves it any more. If you type a message and send it, it gets no answer or shows an error. That means the lock is working.
+2. **Other websites work normally.** Only Claude's sites are cut off. Your browser and other tabs keep working.
+3. **"Managed by your organization".** While Claude is blocked, Chrome or Edge may show this in the menu, and the claude.ai page may say it is blocked. That is this tool's lock, not a virus or anyone else. It is removed by itself once the IP is right.
+4. **Which browsers?** Chrome, Edge and Brave fully. Firefox and other browsers (like Opera and Vivaldi) when they use Windows' proxy settings (their default).
+
+> ⚠️ If you set a proxy **by hand** in the browser's own settings (pointing at the VPN app), the browser lock does not work in that browser. Keep the browser's proxy setting on its default ("use system settings").
 
 ---
 
@@ -265,6 +296,7 @@ For example, your server changed and you got a new IP:
 1. Connect the VPN to the new server.
 2. Click the shield → **Change allowed IP…**.
 3. Press **Use current IP**, or type the IP, then **Save**.
+4. Windows asks once whether to allow it. Press **Yes**. This is for safety: no other program can quietly change the allowed IP.
 
 <p align="center"><img src="docs/images/dialog-dark-en.png" alt="Change IP window"></p>
 
@@ -302,6 +334,8 @@ Click the shield → **Report**, or double-click the shield:
 | ? Help | Hover to see what the colors mean |
 
 </div>
+
+Each time Claude is blocked, the list shows **one line when it starts** and **one summary line when it ends** (how long it lasted and what happened meanwhile). If the VPN connects to a wrong server in between, that gets its own line too.
 
 **Colors:**
 
@@ -369,7 +403,7 @@ Honestly:
 
 - **Guaranteed:** while the VPN is down, Claude has no way out over Wi-Fi or cable (the firewall wall, from moment zero).
 - **Guaranteed:** if the guard itself stops, a small watchdog (running as SYSTEM) blocks Claude on all adapters within 6 seconds at most, until the guard is back and has verified the IP again.
-- **Browsers too:** a browser does not talk to Claude itself, it talks to the VPN app's proxy, so the firewall alone cannot tell a claude.ai tab apart. So while Claude is blocked, the guard also takes Claude's sites off the proxy (they then hit the firewall wall), ends the browsers' open connections to the proxy (so an open tab is cut at once; all within a fraction of a second, and if the VPN app rewrites the proxy settings when it reconnects, the lock is back within milliseconds), and tells Chrome, Edge and Brave through the official Windows policy not to open Claude's sites. While blocked, Chrome may say it is "managed by your organization"; that is this lock, and it is removed when the IP is right again. Firefox is covered when it uses the system proxy settings (its default).
+- **Browsers too:** while Claude is blocked, claude.ai in Chrome, Edge and Brave (and browsers that use Windows' proxy settings) is cut off within a fraction of a second, even a tab that was already open. Plain explanation in [section 5](#browser), technical details in [section 14](#advanced).
 - **Almost instant, but not zero:** if the VPN app jumps to another server **without dropping** (same adapter, same proxy port), Windows sees no change. Only the IP check notices, which runs every 1 s while Claude is open (plus a check with Claude's own servers every 5 s). So in this one case Claude may talk to the new server for about a second. If that matters to you, turn off automatic server switching in your VPN app.
 - **Outside this tool:** the IP is only one signal. Windows time zone and language, the country of the card and phone number on your Claude account, and what you write in chats also show where you are. This tool only controls the network path.
 
@@ -464,7 +498,23 @@ The tool closes programs and creates firewall rules, which makes some antivirus 
 <details>
 <summary><b>Only claude.ai in the browser doesn't work</b></summary>
 
-If the VPN is connected and the IP is correct but the site won't load, fully close the browser and open it again so it looks up the addresses again.
+First look at the shield next to the clock. If it is red, Claude is blocked and the site is closed on purpose (section 5). Connect the VPN to the right server.
+
+If the shield is green but the site won't load, reload the page once (F5). If that does not help, fully close the browser and open it again.
+
+</details>
+
+<details>
+<summary><b>The claude.ai tab is still on screen after the VPN dropped. Did Claude see my IP?</b></summary>
+
+No. That is just the page that was already loaded. From the moment Claude is blocked, nothing leaves that tab. If you send something, it gets no answer or shows an error. Once you are back on the right server, reload the page.
+
+</details>
+
+<details>
+<summary><b>Chrome says "Managed by your organization"</b></summary>
+
+That is this tool's browser lock, and you only see it while Claude is blocked. When the VPN is back with the right IP, it is removed by itself. If you still see it after that, close Chrome once and open it again.
 
 </details>
 
@@ -487,8 +537,8 @@ The last two (Cloudflare) are used only to learn the IP's **country**. All setti
 - **No tool is 100%.** This one is very strict, but if the VPN provider silently switches the server behind the same config, it can take up to about one second for the guard to notice and close Claude.
 - **A fixed IP is required.** If your server's exit IP keeps changing, Claude will keep getting blocked.
 - **Windows only.**
-- **The browser is not closed.** claude.ai is blocked outside the VPN by the firewall and DNS, but the browser itself stays open.
-- **The tool's own menus and windows are in Persian only.** The installer and guides are bilingual.
+- **A browser tab is cut off, not closed.** The page you had stays on screen, but nothing leaves it.
+- **A proxy set by hand in the browser.** If you set the browser's own proxy by hand to the VPN app, the browser lock does not work there (the default setting is fine).
 
 ---
 
@@ -508,7 +558,7 @@ The last two (Cloudflare) are used only to learn the IP's **country**. All setti
 | Technical log (milliseconds) | `C:\ProgramData\ClaudeVpnGuard\guard.log` |
 | IP and country history | `C:\ProgramData\ClaudeVpnGuard\ip-history.log` |
 | Last full check result | `C:\ProgramData\ClaudeVpnGuard\fullcheck.json` |
-| Scheduled tasks | `ClaudeVpnGuard` (the guard, elevated), `ClaudeVpnGuardTray` (the shield) |
+| Scheduled tasks | `ClaudeVpnGuard` (the guard, elevated), `ClaudeVpnGuardWatchdog` (backup watchdog, SYSTEM), `ClaudeVpnGuardTray` (the shield) |
 
 </div>
 
@@ -546,7 +596,8 @@ flowchart LR
 | Layer | Technical details |
 |:---:|:---:|
 | Always-on wall | Outbound Block rules for `Claude.exe`, `cowork-svc.exe` and `claude.exe` (Claude Code) on every adapter that is not a VPN, plus a block of Anthropic's ranges (`160.79.104.0/21`, `2607:6bc0::/48`) and the Claude-only DNS servers for **all programs** on those adapters. Always on, whether the guard runs or not |
-| Lockdown | While the exit IP is not verified, an extra Block rule for the Claude programs on **all** adapters (even the VPN) |
+| Lockdown | At the moment of blocking, a pre-created rule (`ClaudeVpnGuard-FastLock`) is switched on within milliseconds and blocks Claude's addresses on **all** adapters (even the VPN tunnel). Then Block rules for the Claude programs are added on all adapters. All stay on until the exit IP is verified again |
+| Browser lock | A browser talks to the VPN app's proxy (`127.0.0.1`), not to Claude directly, so the firewall alone cannot tell a claude.ai tab apart. While Claude is blocked: 1) Claude's domains are added to the Windows proxy bypass list (`ProxyOverride`), so the browser sends them directly and they hit the firewall wall; a registry watcher puts them back within milliseconds if the VPN app rewrites the list. 2) Browsers' open connections to every local port of the VPN core (e.g. xray) are cut with `SetTcpEntry`, several times in the first 1.5 s. 3) A `URLBlocklist` policy for Chrome, Edge and Brave. All of it is removed once the IP is verified, and your own settings are left as they were |
 | Safe DNS | Windows NRPT rule: Claude's domains are resolved only through `9.9.9.9` / `149.112.112.112`, which are blocked outside the VPN, so your ISP's DNS never sees Claude's names |
 | Network watch | Windows reports every route, adapter or address change at once (`NotifyRouteChange2`, `NotifyIpInterfaceChange`, `NotifyUnicastIpAddressChange`), and the system proxy is read from the registry every 100 ms. Only when something changed (and once a second to be safe) the full check runs: the proxy and the adapter the route to a Claude server uses (`GetBestInterface`). Any change = blocked at once + re-check |
 | Watchdog | `watchdog.ps1` runs as SYSTEM from Windows start. If the guard does not write its heartbeat (`config\heartbeat`) for 6 s, it puts the Lockdown rules on all adapters. Only the guard opens them again, after verifying the IP |
