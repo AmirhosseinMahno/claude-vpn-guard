@@ -5,7 +5,7 @@
 #     adapter (Wi-Fi, Ethernet, ...). Only VPN tunnel adapters and local proxies can reach them.
 #  2) Lockdown: while the exit IP is not verified, Claude is blocked on ALL adapters.
 #  3) DNS: Claude domain names are only resolved through the VPN (never via your ISP's DNS).
-#  4) Watchdog (every 100 ms): any network change (proxy on/off, route changes) blocks Claude
+#  4) Watchdog (Windows reports network changes at once; main loop every 100 ms): any network change (proxy on/off, route changes) blocks Claude
 #     at once until the exit IP is verified again. Claude processes are killed while blocked.
 #  5) Exit IP check: through the VPN only, 4 services asked at the same time.
 #     Every 2 s while Claude runs, every 10 s otherwise, every 1 s while blocked,
@@ -33,9 +33,15 @@ $RulePrefix      = 'ClaudeVpnGuard-Block'
 $LockdownPrefix  = 'ClaudeVpnGuard-Lockdown'
 $DataDir         = Split-Path $LogFile
 $EventsFile      = Join-Path $DataDir 'events.log'
-$AllowedExitFile = Join-Path $DataDir 'allowed-exit-ips.txt'
-$LearnedFile     = Join-Path $DataDir 'learned-ips.txt'
-$ExtraTunnelFile = Join-Path $DataDir 'tunnel-adapters.txt'
+# Settings that decide what is allowed live in "config": only admins can change it (Users can only read),
+# so no normal program can quietly add its own IP or call Wi-Fi a "VPN".
+$ConfigDir       = Join-Path $DataDir 'config'
+$AllowedExitFile = Join-Path $ConfigDir 'allowed-exit-ips.txt'
+$LearnedFile     = Join-Path $ConfigDir 'learned-ips.txt'
+$ExtraTunnelFile = Join-Path $ConfigDir 'tunnel-adapters.txt'
+$HeartbeatFile   = Join-Path $ConfigDir 'heartbeat'            # the guard writes it every 2 s; watchdog.ps1 reads it
+$ProgramsFile    = Join-Path $ConfigDir 'programs.txt'         # Claude program files (for the watchdog's lockdown)
+$WatchdogFlag    = Join-Path $ConfigDir 'watchdog-lock.flag'   # the watchdog locked Claude while the guard was away
 
 # Anthropic's own network + CDN addresses for site assets
 $ClaudeIPs = @('160.79.104.0/21', '2607:6bc0::/48', '34.36.57.103', '34.120.108.227')
@@ -58,7 +64,159 @@ $NotTunnelPattern = 'teredo|6to4|isatap|ip-https|loopback'
 $ProbeIP = '160.79.104.10'   # a Claude server, used to see which adapter Claude traffic would use
 
 if (-not ('CvgNative' -as [type])) {
-    Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class CvgNative { [DllImport("iphlpapi.dll")] public static extern int GetBestInterface(uint dwDestAddr, out uint pdwBestIfIndex); }'
+    # CvgWatch: Windows itself tells us (in compiled code, no PowerShell work) when a route, an adapter or an
+    # address changes. The 100 ms watch then only compares a counter and the proxy setting, and does the
+    # full (slower) network check only when something really changed, or once a second as a safety net.
+    Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices; using System.Threading;
+public static class CvgNative { [DllImport("iphlpapi.dll")] public static extern int GetBestInterface(uint dwDestAddr, out uint pdwBestIfIndex); }
+public static class CvgWatch {
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] public delegate void ChangeCallback(IntPtr context, IntPtr row, int type);
+    [DllImport("iphlpapi.dll")] static extern int NotifyRouteChange2(ushort family, ChangeCallback cb, IntPtr context, [MarshalAs(UnmanagedType.U1)] bool initial, out IntPtr handle);
+    [DllImport("iphlpapi.dll")] static extern int NotifyIpInterfaceChange(ushort family, ChangeCallback cb, IntPtr context, [MarshalAs(UnmanagedType.U1)] bool initial, out IntPtr handle);
+    [DllImport("iphlpapi.dll")] static extern int NotifyUnicastIpAddressChange(ushort family, ChangeCallback cb, IntPtr context, [MarshalAs(UnmanagedType.U1)] bool initial, out IntPtr handle);
+    static long gen;
+    static readonly ChangeCallback keep = OnChange;   // kept in a field so it is never garbage collected
+    static IntPtr h1, h2, h3;
+    static bool started;
+    static readonly object gate = new object();
+    static void OnChange(IntPtr c, IntPtr r, int t) { Interlocked.Increment(ref gen); }
+    public static long Gen { get { return Interlocked.Read(ref gen); } }
+    public static bool Start() {
+        lock (gate) {
+            if (started) return true;
+            int a = NotifyRouteChange2(0, keep, IntPtr.Zero, false, out h1);
+            int b = NotifyIpInterfaceChange(0, keep, IntPtr.Zero, false, out h2);
+            int c = NotifyUnicastIpAddressChange(0, keep, IntPtr.Zero, false, out h3);
+            started = (a == 0 && b == 0 && c == 0);
+            return started;
+        }
+    }
+    [DllImport("iphlpapi.dll")] static extern int GetExtendedTcpTable(IntPtr table, ref int size, bool order, int af, int tableClass, int reserved);
+    [DllImport("iphlpapi.dll")] static extern int SetTcpEntry(int[] row);
+    // Ends (resets) every IPv4 TCP connection from one of the given programs (browsers) to a local port of the VPN
+    // app: every port its core (xray, sing-box ...) listens on, plus every proxy port seen in the Windows settings
+    // since the guard started. This works even after the VPN app has already switched the proxy setting off.
+    // The browsers open new connections at once, and those follow the new proxy settings. Needs admin.
+    static readonly string[] coreNames = { "xray", "v2ray", "sing-box", "singbox", "clash", "mihomo", "happ", "hiddify", "nekoray", "nekobox", "v2rayn", "outline", "amnezia", "tun2socks", "wireproxy" };
+    static readonly System.Collections.Generic.HashSet<int> seenPorts = new System.Collections.Generic.HashSet<int>();
+    public static void RememberPort(int p) { if (p > 0) lock (seenPorts) seenPorts.Add(p); }
+    public static int ResetProxyConnections(int[] pids) {
+        int size = 0; GetExtendedTcpTable(IntPtr.Zero, ref size, false, 2, 5, 0);   // AF_INET, TCP_TABLE_OWNER_PID_ALL
+        size += 8192; IntPtr buf = Marshal.AllocHGlobal(size); int done = 0;
+        try {
+            if (GetExtendedTcpTable(buf, ref size, false, 2, 5, 0) != 0) return -1;
+            int n = Marshal.ReadInt32(buf);
+            var ports = new System.Collections.Generic.HashSet<int>();
+            lock (seenPorts) foreach (var p in seenPorts) ports.Add(p);
+            var nameOf = new System.Collections.Generic.Dictionary<int, string>();
+            for (int i = 0; i < n; i++) {   // pass 1: ports the VPN core listens on (2 = LISTEN)
+                IntPtr r = new IntPtr(buf.ToInt64() + 4 + i * 24);
+                if (Marshal.ReadInt32(r) != 2) continue;
+                int pid = Marshal.ReadInt32(r, 20), lp = Marshal.ReadInt32(r, 8);
+                string nm;
+                if (!nameOf.TryGetValue(pid, out nm)) { try { nm = System.Diagnostics.Process.GetProcessById(pid).ProcessName.ToLowerInvariant(); } catch { nm = ""; } nameOf[pid] = nm; }
+                foreach (var c in coreNames) if (nm.Contains(c)) { ports.Add(((lp & 0xFF) << 8) | ((lp >> 8) & 0xFF)); break; }
+            }
+            for (int i = 0; i < n; i++) {   // pass 2: end browser connections to those ports (5 = ESTABLISHED)
+                IntPtr r = new IntPtr(buf.ToInt64() + 4 + i * 24);
+                int state = Marshal.ReadInt32(r), lAddr = Marshal.ReadInt32(r, 4), lPort = Marshal.ReadInt32(r, 8);
+                int rAddr = Marshal.ReadInt32(r, 12), rPort = Marshal.ReadInt32(r, 16), pid = Marshal.ReadInt32(r, 20);
+                int rp = ((rPort & 0xFF) << 8) | ((rPort >> 8) & 0xFF);
+                if (state != 5 || (rAddr & 0xFF) != 127 || !ports.Contains(rp) || Array.IndexOf(pids, pid) < 0) continue;   // 127.x.x.x
+                if (SetTcpEntry(new int[] { 12, lAddr, lPort, rAddr, rPort }) == 0) done++;   // 12 = DELETE_TCB
+            }
+        } finally { Marshal.FreeHGlobal(buf); }
+        return done;
+    }    // ---- browser lock, in compiled code so it reacts within milliseconds ----
+    // While "blocked": Claude's sites are on the system proxy bypass list (so browsers send them DIRECTLY, where
+    // the firewall stops them), and the browsers' open connections to the VPN app's proxy are ended. A watcher
+    // thread puts the bypass back the moment anything (the VPN app reconnecting) rewrites the proxy settings.
+    const string IS = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    static volatile bool blocked;
+    static string[] hosts = new string[0], browsers = new string[0];
+    static Thread watcher;
+    static readonly object lk = new object();
+    public static int Resets, Reasserts;
+    [DllImport("advapi32.dll")] static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, bool subtree, int filter, IntPtr ev, bool async);
+    static int ProxyPort() {
+        using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(IS)) {
+            string s = k == null ? "" : (k.GetValue("ProxyServer") as string ?? "");
+            foreach (var part in s.Split(';')) {
+                var p = part.Contains("=") ? part.Substring(part.IndexOf('=') + 1) : part;
+                p = p.Trim();
+                if (p.StartsWith("127.0.0.1:") || p.StartsWith("localhost:")) { int v; if (int.TryParse(p.Substring(p.LastIndexOf(':') + 1), out v)) return v; }
+            }
+        }
+        return 0;
+    }
+    static int[] BrowserPids() {
+        var l = new System.Collections.Generic.List<int>();
+        foreach (var n in browsers) foreach (var p in System.Diagnostics.Process.GetProcessesByName(n)) l.Add(p.Id);
+        return l.ToArray();
+    }
+    // makes the bypass list right for the current state; true = it had to change it
+    static bool EnsureBypass() {
+        using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(IS, true)) {
+            if (k == null) return false;
+            string cur = k.GetValue("ProxyOverride") as string ?? "";
+            var rest = new System.Collections.Generic.List<string>();
+            foreach (var x in cur.Split(';')) if (x.Length > 0 && Array.IndexOf(hosts, x) < 0) rest.Add(x);
+            var all = new System.Collections.Generic.List<string>();
+            if (blocked) all.AddRange(hosts);
+            all.AddRange(rest);
+            string want = string.Join(";", all.ToArray());
+            if (want == cur) return false;
+            k.SetValue("ProxyOverride", want);
+        }
+        ProxyChanged();
+        return true;
+    }
+    static void ResetNow() { RememberPort(ProxyPort()); int n = ResetProxyConnections(BrowserPids()); if (n > 0) Resets += n; }
+    static void Watch() {
+        while (true) {
+            try {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(IS))
+                using (var ev = new AutoResetEvent(false)) {
+                    // REG_NOTIFY_CHANGE_LAST_SET (4): any value written in Internet Settings
+                    if (RegNotifyChangeKeyValue(k.Handle, false, 4, ev.SafeWaitHandle.DangerousGetHandle(), true) != 0) { Thread.Sleep(100); continue; }
+                    ev.WaitOne(1000);
+                }
+                if (blocked) lock (lk) { if (blocked && EnsureBypass()) { Reasserts++; ResetNow(); } }
+            } catch { Thread.Sleep(100); }
+        }
+    }
+    public static void SetBlocked(bool on, string[] bypassHosts, string[] browserNames) {
+        lock (lk) {
+            hosts = bypassHosts; browsers = browserNames;
+            if (watcher == null) { watcher = new Thread(Watch); watcher.IsBackground = true; watcher.Start(); }
+            blocked = on;
+            EnsureBypass();
+            if (on) {
+                ResetNow();
+                // again a few times in the next 1.5 s: a browser may reconnect before it has read the new proxy settings
+                var t = new Thread(() => { foreach (int ms in new[] { 150, 350, 1000 }) { Thread.Sleep(ms); if (!blocked) return; lock (lk) { ResetNow(); } } });
+                t.IsBackground = true; t.Start();
+            }
+        }
+    }
+    public static bool IsBlocked { get { return blocked; } }
+    [DllImport("wininet.dll", SetLastError = true)] static extern bool InternetSetOption(IntPtr h, int option, IntPtr buffer, int length);
+    public static void ProxyChanged() {
+        InternetSetOption(IntPtr.Zero, 39, IntPtr.Zero, 0);   // INTERNET_OPTION_SETTINGS_CHANGED
+        InternetSetOption(IntPtr.Zero, 37, IntPtr.Zero, 0);   // INTERNET_OPTION_REFRESH
+    }
+    static string lastSrv = null;
+    public static string ProxySig() {
+        using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings")) {
+            if (k == null) return "none";
+            string srv = k.GetValue("ProxyServer") as string ?? "";
+            if (srv != lastSrv) { lastSrv = srv; RememberPort(ProxyPort()); }
+            return k.GetValue("ProxyEnable") + "|" + srv + "|" + k.GetValue("AutoConfigURL");
+        }
+    }
+}
+"@
 }
 Add-Type -AssemblyName System.Net.Http
 
@@ -88,6 +246,28 @@ function Get-AllowedExitIPs {
         return @(Get-Content $AllowedExitFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
     }
     return @()
+}
+
+# Makes "config" admin-only (Users: read only) and moves settings of older versions into it. Needs admin.
+function Protect-ConfigDir {
+    if (-not (Test-Path $ConfigDir)) { New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null }
+    foreach ($n in 'allowed-exit-ips.txt', 'learned-ips.txt', 'tunnel-adapters.txt') {
+        $old = Join-Path $DataDir $n; $new = Join-Path $ConfigDir $n
+        if (Test-Path $old) {
+            if (-not (Test-Path $new)) { [System.IO.File]::WriteAllText($new, [System.IO.File]::ReadAllText($old)) }
+            Remove-Item $old -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $ic = Join-Path $env:SystemRoot 'System32\icacls.exe'
+    & $ic $ConfigDir /setowner '*S-1-5-32-544' /T /C /Q | Out-Null
+    & $ic $ConfigDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null
+    Get-ChildItem $ConfigDir -Force -ErrorAction SilentlyContinue | ForEach-Object { & $ic $_.FullName /reset /T /C /Q | Out-Null }
+    # Installed (data under ProgramData): Users may create and change files INSIDE the data folder (the tray's
+    # flags and reports), but not delete or rename the folder itself, so "config" can never be swapped out.
+    if ($env:ProgramData -and $DataDir -like "$env:ProgramData\*") {
+        & $ic $DataDir /remove:g '*S-1-5-32-545' /C /Q | Out-Null
+        & $ic $DataDir /grant '*S-1-5-32-545:(OI)(CI)(IO)M' /C /Q | Out-Null
+    }
 }
 
 # ---------- network state (fast, no WMI) ----------
@@ -236,16 +416,25 @@ function Test-AnthropicFile($path) {
 }
 
 # Process names to watch (default 'claude'; the background scan adds any other Anthropic program)
+# The answer per process id is remembered (reading a program's file name is the slow part).
+$script:PidCache = @{}
 function Get-ClaudeProcesses($names) {
     if (-not $names) { $names = @('claude') }
-    $list = @()
+    $list = @(); $seen = @{}
     foreach ($n in $names) {
         foreach ($p in [System.Diagnostics.Process]::GetProcessesByName($n)) {
-            $path = $null; try { $path = $p.MainModule.FileName } catch { }
-            # fail closed: a process called "claude" whose file can't be read is treated as Claude
-            if ((Test-AnthropicFile $path) -or (-not $path -and $n -eq 'claude')) { $list += $p }
+            $seen[$p.Id] = $true
+            $is = $script:PidCache[$p.Id]
+            if ($null -eq $is) {
+                $path = $null; try { $path = $p.MainModule.FileName } catch { }
+                # fail closed: a process called "claude" whose file can't be read is treated as Claude
+                $is = (Test-AnthropicFile $path) -or (-not $path -and $n -eq 'claude')
+                if ($path) { $script:PidCache[$p.Id] = $is }   # file not readable: ask again next time
+            }
+            if ($is) { $list += $p }
         }
     }
+    foreach ($k in @($script:PidCache.Keys)) { if (-not $seen.ContainsKey($k)) { $script:PidCache.Remove($k) } }
     return $list
 }
 
@@ -289,7 +478,10 @@ function Get-ClaudePrograms($extraPaths) {
 # ---------- firewall / DNS ----------
 function Get-AllClaudeIPs {
     $l = @($ClaudeIPs) + @($ClaudeDnsServers)
-    if (Test-Path $LearnedFile) { $l += @(Get-Content $LearnedFile | Where-Object { $_.Trim() }) }
+    if (Test-Path $LearnedFile) {
+        # only real addresses: one bad line must never make the firewall update fail
+        $l += @(Get-Content $LearnedFile | ForEach-Object { $_.Trim() } | Where-Object { $t = $null; $_ -and [System.Net.IPAddress]::TryParse(($_ -split '/')[0], [ref]$t) })
+    }
     return @($l | Sort-Object -Unique)
 }
 
@@ -326,13 +518,14 @@ function Test-IpInList($ip, $list) {
 }
 
 $script:FwSignature = ''
-function Update-Firewall($extraPaths, [switch]$WhatIf) {
+function Update-Firewall($extraPaths, [switch]$WhatIf, [switch]$SkipDns) {
     $progs = Get-ClaudePrograms $extraPaths
     $ifs   = Get-NonVpnInterfaces
     $ips   = Get-AllClaudeIPs
     if ($WhatIf) { return @{ Programs = $progs; Interfaces = $ifs; IPs = $ips } }
     $sig = ($progs -join '|') + '#' + ($ifs -join '|') + '#' + ($ips -join '|')
     if ($sig -ne $script:FwSignature) {
+        $script:FwSignature = ''   # stays empty if anything below fails, so the next round tries again
         Get-NetFirewallRule -DisplayName "$RulePrefix*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
         if ($ifs.Count -gt 0) {
             $i = 0
@@ -346,7 +539,10 @@ function Update-Firewall($extraPaths, [switch]$WhatIf) {
         }
         $script:FwSignature = $sig
         Write-GuardLog "firewall updated: $($progs.Count) program(s); blocked on: $($ifs -join ', ')"
+        # the watchdog (SYSTEM) uses this list to lock Claude if the guard ever stops answering
+        try { [System.IO.File]::WriteAllLines($ProgramsFile, [string[]]@($progs)) } catch { }
     }
+    if ($SkipDns) { return }
     # DNS: Claude names are resolved only by $ClaudeDnsServers (which are blocked outside the VPN)
     $want = ($ClaudeDnsServers -join ',')
     $nrpt = @(Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { $_.Comment -eq 'ClaudeVpnGuard' })
@@ -362,15 +558,75 @@ function Update-Firewall($extraPaths, [switch]$WhatIf) {
 # While the exit IP is not verified: block Claude programs + Claude servers on ALL adapters
 function Set-Lockdown([bool]$on, $extraPaths) {
     Get-NetFirewallRule -DisplayName "$LockdownPrefix*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    if (-not $on) { Get-NetFirewallRule -DisplayName $FastLockName -ErrorAction SilentlyContinue | Set-NetFirewallRule -Enabled False }
     if ($on) {
         $i = 0
         foreach ($prog in (Get-ClaudePrograms $extraPaths)) {
             $i++
             New-NetFirewallRule -DisplayName "$LockdownPrefix-$i" -Description 'Claude blocked: exit IP not verified' -Direction Outbound -Action Block -Program $prog -Profile Any | Out-Null
         }
-        New-NetFirewallRule -DisplayName "$LockdownPrefix-IPs" -Description 'Claude websites blocked: exit IP not verified' -Direction Outbound -Action Block -RemoteAddress $ClaudeIPs -Profile Any | Out-Null
+        # Claude's own ranges + the addresses learned since (not the DNS servers: those stay usable through the VPN)
+        $lockIPs = @(Get-AllClaudeIPs | Where-Object { $ClaudeDnsServers -notcontains $_ })
+        New-NetFirewallRule -DisplayName "$LockdownPrefix-IPs" -Description 'Claude websites blocked: exit IP not verified' -Direction Outbound -Action Block -RemoteAddress $lockIPs -Profile Any | Out-Null
     }
 }
+
+# ---------- browsers ----------
+# A browser does not talk to Claude itself: it talks to the VPN app's local proxy (127.0.0.1), and the VPN app
+# talks to Claude. The firewall therefore cannot tell a claude.ai tab from any other page. So while Claude is
+# blocked, the guard also:
+#  1) tells Chrome / Edge / Brave (Windows policy "URLBlocklist", read live) not to open Claude's sites, and
+#  2) puts Claude's sites on the system proxy's bypass list: requests from a tab that is already open then
+#     go DIRECTLY, without the VPN app, and hit the firewall wall (or the lockdown rule on the VPN adapter).
+# Both are removed again as soon as the allowed exit IP is verified.
+$BrowserPolicyKeys = 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist', 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist',
+                     'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave\URLBlocklist'
+$BypassHosts = @(foreach ($d in $ClaudeDomains) { $d; "*.$d" })
+function Set-BrowserPolicy([bool]$on) {
+    foreach ($k in $BrowserPolicyKeys) {
+        $cur = @()
+        if (Test-Path $k) { $it = Get-Item $k; $cur = @($it.GetValueNames() | Where-Object { $_ -match '^\d+$' } | Sort-Object { [int]$_ } | ForEach-Object { [string]$it.GetValue($_) }) }
+        $keep = @($cur | Where-Object { $ClaudeDomains -notcontains $_ })   # never touch the user's own entries
+        $want = if ($on) { @($keep) + @($ClaudeDomains) } else { $keep }
+        if (($want -join '|') -eq ($cur -join '|')) { continue }
+        if ($want.Count -eq 0) { Remove-Item $k -Recurse -Force -ErrorAction SilentlyContinue; continue }
+        if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+        foreach ($n in (Get-Item $k).GetValueNames()) { if ($n -match '^\d+$') { Remove-ItemProperty $k -Name $n } }
+        $i = 0; foreach ($v in $want) { $i++; New-ItemProperty $k -Name "$i" -Value $v -PropertyType String -Force | Out-Null }   # Chrome needs 1, 2, 3 ... with no gap
+    }
+}
+$BrowserNames = [string[]]@('chrome', 'msedge', 'brave', 'firefox', 'opera', 'vivaldi', 'claude')
+$FastLockName = 'ClaudeVpnGuard-FastLock'   # not "...Lockdown*": it is created once and only switched on and off
+# The instant part of the lock, done by the main thread the moment Claude becomes blocked (milliseconds):
+#  firewall: Claude's server addresses blocked on ALL adapters (also the VPN tunnel), through the firewall's own
+#  COM interface (much faster than the PowerShell cmdlets); then the browser lock in CvgWatch (bypass + reset).
+# Created once at guard start (switched OFF); locking then only switches it on, which takes milliseconds.
+function Initialize-FastLock {
+    try {
+        $fw = New-Object -ComObject HNetCfg.FwPolicy2
+        try { $fw.Rules.Remove($FastLockName) } catch { }
+        $r = New-Object -ComObject HNetCfg.FWRule
+        $r.Name = $FastLockName; $r.Description = 'Claude websites blocked at once while the exit IP is not verified (switched on/off by the guard)'
+        $r.Direction = 2; $r.Action = 0; $r.Protocol = 256; $r.Profiles = 0x7FFFFFFF
+        $r.RemoteAddresses = (@(Get-AllClaudeIPs | Where-Object { $ClaudeDnsServers -notcontains $_ }) -join ',')
+        $r.Enabled = $false
+        $fw.Rules.Add($r)
+        $script:FastFw = $fw
+    } catch { Write-GuardLog "fast firewall rule error: $($_.Exception.Message)" }
+}
+function Lock-Fast {
+    # firewall first (Claude's servers blocked on ALL adapters, also the VPN tunnel), then the browsers
+    $ok = $false
+    for ($try = 0; $try -lt 2 -and -not $ok; $try++) {
+        try {
+            if (-not $script:FastFw -or $try -gt 0) { Initialize-FastLock }
+            $rule = $script:FastFw.Rules.Item($FastLockName); $rule.Enabled = $true
+            $ok = [bool]$script:FastFw.Rules.Item($FastLockName).Enabled
+        } catch { }
+    }
+    if (-not $ok) { Write-GuardLog 'fast firewall lock error: could not switch the rule on (the slower lockdown rules follow within ~1 s)' }
+    try { [CvgWatch]::SetBlocked($true, $BypassHosts, $BrowserNames) } catch { Write-GuardLog "browser lock error: $($_.Exception.Message)" }
+}function Unlock-Browsers { try { [CvgWatch]::SetBlocked($false, $BypassHosts, $BrowserNames) } catch { Write-GuardLog "browser unlock error: $($_.Exception.Message)" } }
 
 # Hourly: look up Claude's addresses (through the VPN only) and remember new ones
 function Update-ClaudeIPs {
@@ -404,6 +660,7 @@ function Update-ClaudeIPs {
     Write-GuardLog "Claude address check: $ok lookups OK, no new addresses"
     return $false
 }
+
 '@
 
 # ---------- background thread: exit IP checks + slow housekeeping ----------
@@ -417,32 +674,50 @@ $lockdownOn = $null
 $round = 0
 $lastTrace = [DateTime]::MinValue
 $graceUntil = $null; $graceStart = $null
-
+$everOk = $false                       # has this guard verified the exit IP itself at least once?
+$fwGen = -1; $lastDns = [DateTime]::MinValue; $fwPaths = -1
+$watchOn = $false; try { $watchOn = [CvgWatch]::Start() } catch { }
+# Find every Claude program BEFORE the first firewall update. Otherwise the first update (with only the
+# default list) would drop the rule of a program found later (e.g. Claude Code) for a few seconds.
+try { $f = Find-AnthropicProcesses; $sync.ProcNames = $f.Names; $sync.ExtraPaths = @(@($sync.ExtraPaths) + $f.Paths | Where-Object { $_ } | Sort-Object -Unique); $lastScan = Get-Date } catch { }
+# ...and keep every program that already has a rule (the rule list only grows while the guard runs)
+try {
+    if ([System.IO.File]::Exists($ProgramsFile)) {
+        $known = @([System.IO.File]::ReadAllLines($ProgramsFile) | Where-Object { $_ -and (Test-Path $_) })
+        $sync.ExtraPaths = @(@($sync.ExtraPaths) + $known | Where-Object { $_ } | Sort-Object -Unique)
+    }
+} catch { }
 function Set-ExitState($ok, $why, $ip, $allowed) {
     $prevOk = $sync.ExitOk; $prevWhy = $sync.Why
     $sync.ExitIP = $ip; $sync.Why = $why; $sync.ExitOk = $ok
     if ($ok) {
         if (-not $prevOk -or $prevWhy -ne '') {
             Write-GuardLog "exit IP verified: $ip -> Claude allowed"
-            Write-Event "Claude آزاد شد — IP درسته ($ip)"
         }
         return
     }
     if ($why -eq $prevWhy -and -not $prevOk) { return }   # nothing new
     # If Claude was allowed until now, the main thread writes the "blocked" event itself (with timing).
     # If it was already blocked (e.g. after a network change), say here why it stays blocked.
-    $ev = -not $prevOk
+    # One block = one line when it starts (main thread) + one summary line when it ends (main thread).
+    # In between, only a wrong server IP not seen yet in this block gets its own line (worth knowing at once);
+    # everything else is collected for the summary. Without a block record (should not happen): old behaviour.
+    $ev = -not $prevOk; $ep = $sync.Ep
+    $note = switch ($why) { 'wrong' { "سرور اشتباه $ip" } 'split' { "Claude یه IP دیگه می‌دید $ip" } 'noanswer' { 'VPN جواب نمی‌داد' } 'novpn' { 'VPN وصل نبود' } 'noallowed' { 'IP مجاز تنظیم نشده بود' } }
+    if ($ep -and $note -and -not $ep.Seen.Contains($note)) { [void]$ep.Seen.Add($note) }
+    $newIP = $false
+    if ($ip -and ($why -eq 'wrong' -or $why -eq 'split')) { if (-not $ep) { $newIP = $true } elseif (-not $ep.IPs.Contains($ip)) { [void]$ep.IPs.Add($ip); $newIP = $true } }
     switch ($why) {
         'wrong'     { Write-GuardLog "WRONG exit IP: $ip (allowed: $($allowed -join ', ')) -> Claude blocked"
-                      if ($ev) { Write-Event "Claude مسدود موند — IP خود VPN عوض شده: $ip (مجاز: $($allowed -join '، '))" } }
+                      if ($ev -and $newIP) { Write-Event "Claude مسدود موند — IP خود VPN عوض شده: $ip (مجاز: $($allowed -join '، '))" } }
         'split'     { Write-GuardLog "Claude's servers see a DIFFERENT IP: $ip (allowed: $($allowed -join ', ')) -> Claude blocked"
-                      if ($ev) { Write-Event "Claude مسدود موند — سرور Claude یه IP دیگه می‌بینه: $ip" } }
+                      if ($ev -and $newIP) { Write-Event "Claude مسدود موند — سرور Claude یه IP دیگه می‌بینه: $ip" } }
         'noanswer'  { Write-GuardLog 'exit IP could not be verified (no answer through the VPN) -> Claude blocked'
-                      if ($ev) { Write-Event 'Claude مسدود موند — VPN جواب نمیده' } }
+                      if ($ev -and -not $ep) { Write-Event 'Claude مسدود موند — VPN جواب نمیده' } }
         'novpn'     { Write-GuardLog 'no VPN (no working proxy and no tunnel route) -> Claude blocked'
-                      if ($ev -and $prevWhy -ne 'netchange') { Write-Event 'Claude مسدود موند — VPN وصل نیست' } }
+                      if ($ev -and -not $ep -and $prevWhy -ne 'netchange') { Write-Event 'Claude مسدود موند — VPN وصل نیست' } }
         'noallowed' { Write-GuardLog 'no allowed exit IP set -> Claude blocked (run guard.ps1 -SetIP <ip>)'
-                      if ($ev) { Write-Event 'Claude مسدود موند — IP مجاز تنظیم نشده' } }
+                      if ($ev -and -not $ep) { Write-Event 'Claude مسدود موند — IP مجاز تنظیم نشده' } }
     }
 }
 
@@ -479,13 +754,14 @@ while ($sync.Run) {
             if ($sync.NetGen -ne $gen) { $sync.CheckNow = $true; $graceUntil = $null }    # network changed meanwhile: check again
             elseif (-not $ip) {
                 # Nobody answered, but the network did NOT change (a real drop or server switch through
-                # a proxy/tunnel change is caught by the network watch in 0.1 s). This is usually a short
+                # a proxy/tunnel change is reported by Windows at once and caught by the network watch). This is usually a short
                 # VPN hiccup or the internet itself is gone (e.g. phone hotspot paused during a call).
                 # Claude's own servers are asked too, over exactly Claude's path: if even they do not
                 # answer, nothing of Claude's gets out, so there is nothing to protect by closing it.
                 # Keep Claude open and ask every ~1 s (all sources at once) for as long as it takes;
                 # the first answer decides: right IP -> carry on, wrong IP -> close at once.
-                if ($sync.ExitOk -and $sync.ClaudeRunning) {
+                # (only after this guard has verified the IP itself once: right after a start, unverified = blocked)
+                if ($sync.ExitOk -and $sync.ClaudeRunning -and $everOk) {
                     if (-not $graceUntil) {
                         $graceUntil = [DateTime]::MaxValue; $graceStart = Get-Date; $sync.CheckNow = $true
                         Write-GuardLog 'no answer through the VPN, not even from Claude''s servers (network unchanged, Claude open) -> nothing gets out; Claude stays open, asking every ~1 s'
@@ -509,7 +785,7 @@ while ($sync.Run) {
                 }
                 if ($sync.NetGen -ne $gen) { $sync.CheckNow = $true }
                 elseif ($split) { Set-ExitState $false 'split' $split $allowed }
-                else { Set-ExitState $true '' $ip $allowed }
+                else { Set-ExitState $true '' $ip $allowed; $everOk = $true }
             }
         }
         if ($forced) { $sync.ForcedDone = (Get-Date).ToString('o') }   # tells the tray icon "checked again"
@@ -518,13 +794,33 @@ while ($sync.Run) {
 
     if ($IsAdmin) {
         # 2) lockdown rule follows the exit IP state
+        # The watchdog locked Claude while the guard was away (crash, restart, logon): take the lock over again
+        if ([System.IO.File]::Exists($WatchdogFlag)) {
+            try { [System.IO.File]::Delete($WatchdogFlag) } catch { }
+            $lockdownOn = $null
+            Write-GuardLog 'the watchdog had locked Claude while the guard was away -> the lock follows the exit IP check again'
+        }
         $wantLock = -not $sync.ExitOk
         if ($wantLock -ne $lockdownOn) {
+
             try { Set-Lockdown $wantLock $sync.ExtraPaths; $lockdownOn = $wantLock; Write-GuardLog "lockdown firewall rule: $(if ($wantLock) { 'ON' } else { 'OFF' })" } catch { Write-GuardLog "lockdown error: $($_.Exception.Message)" }
+            try { Set-BrowserPolicy $wantLock; Write-GuardLog "browser policy (Chrome/Edge/Brave): $(if ($wantLock) { 'ON' } else { 'OFF' }); bypass re-applied $([CvgWatch]::Reasserts)x, browser connections ended so far: $([CvgWatch]::Resets)" } catch { Write-GuardLog "browser policy error: $($_.Exception.Message)" }
         }
-        # 3) firewall + DNS rules
-        if (($now - $lastFw).TotalSeconds -ge 5) {
-            try { Update-Firewall $sync.ExtraPaths } catch { Write-GuardLog "firewall error: $($_.Exception.Message)" }
+        # 3) firewall + DNS rules. Reading the adapters costs about half a second of CPU, so it is done only when
+        #    Windows reports an adapter/route change (CvgWatch), when new Claude programs were found, after an
+        #    error, or once a minute. The DNS rule is checked once a minute. (Without CvgWatch: every 5 s, as before.)
+        $g = if ($watchOn) { [CvgWatch]::Gen } else { -2 }
+        $np = @($sync.ExtraPaths).Count
+        $since = ($now - $lastFw).TotalSeconds
+        $fwDue = $since -ge 60 -or $np -ne $fwPaths -or
+                 ($script:FwSignature -eq '' -and $since -ge 5) -or
+                 ((-not $watchOn) -and $since -ge 5) -or
+                 ($watchOn -and $g -ne $fwGen -and $since -ge 2)
+        if ($fwDue) {
+            $fwGen = $g; $fwPaths = $np
+            $dnsDue = ($now - $lastDns).TotalSeconds -ge 60
+            try { Update-Firewall $sync.ExtraPaths -SkipDns:(-not $dnsDue) } catch { Write-GuardLog "firewall error: $($_.Exception.Message)" }
+            if ($dnsDue) { $lastDns = Get-Date }
             $lastFw = Get-Date
         }
     }
@@ -536,7 +832,8 @@ while ($sync.Run) {
     }
 
     # 5) remember Claude's connections while allowed (shown in the log when something drops)
-    if ($sync.ExitOk -and $sync.ClaudeRunning -and ($now - $lastSnap).TotalSeconds -ge 3) {
+    # (every 10 s: it asks Windows through WMI, which is slow; only used for the technical log)
+    if ($sync.ExitOk -and $sync.ClaudeRunning -and ($now - $lastSnap).TotalSeconds -ge 10) {
         try { $sync.Snap = Get-ClaudeConnections (Get-ClaudeProcesses $sync.ProcNames); $sync.SnapTime = Get-Date -Format 'HH:mm:ss.fff' } catch { }
         $lastSnap = Get-Date
     }
@@ -617,6 +914,19 @@ function Invoke-FullCheck {
     $r.fwSites = (@($rules | Where-Object { $_.DisplayName -eq 'ClaudeVpnGuard-Block-AnthropicIPs' }).Count -gt 0)
     $r.dns = @(Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { $_.Comment -eq 'ClaudeVpnGuard' }).Count
     $r.ipv6 = Test-PhysicalIPv6
+    # the backup watchdog (SYSTEM task) and the admin-only settings folder
+    $r.watchdog = $null
+    try { $r.watchdog = ("$((Get-ScheduledTask -TaskName 'ClaudeVpnGuardWatchdog' -ErrorAction Stop).State)" -eq 'Running') } catch { $r.watchdog = $false }
+    $r.configLocked = $null
+    try {
+        # locked = normal users (and everyone) have no right to write, delete or re-permission anything in it
+        $weak = 'S-1-5-32-545', 'S-1-5-11', 'S-1-1-0', 'S-1-5-4'
+        $mask = 2 -bor 4 -bor 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000   # write/append, delete child, delete, change permissions, take ownership
+        $open = @((Get-Acl $ConfigDir).Access | Where-Object {
+            $_.AccessControlType -eq 'Allow' -and ([int]$_.FileSystemRights -band $mask) -and
+            ($weak -contains $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value) })
+        $r.configLocked = ($open.Count -eq 0)
+    } catch { }
     $r.claudeRunning = [bool]$sync.ClaudeRunning
     $r.allowedNow = [bool]($sync.ExitOk -and $sync.VpnPresent)
     $r.why = [string]$sync.Why
@@ -635,7 +945,10 @@ while ($sync.Run) {
         if (((Get-Date) - $started).TotalSeconds -ge 45 -and ((Get-Date) - $lastTrayCheck).TotalSeconds -ge 15) {
             $lastTrayCheck = Get-Date
             if (Test-Path $TrayClosedFlag) { $trayMissing = 0 }
-            elseif (@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'tray-icon\.ps1' }).Count -eq 0) {
+            # the shield holds the mutex "Local\ClaudeVpnGuardTray" while it runs (much cheaper than asking WMI)
+            # (only if that says "missing" is WMI asked, to be sure)
+            elseif (-not (& { $m = $null; $ok = $false; try { $ok = [System.Threading.Mutex]::TryOpenExisting('Local\ClaudeVpnGuardTray', [ref]$m) } catch { }; if ($m) { $m.Dispose() }; $ok }) -and
+                    @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'tray-icon\.ps1' }).Count -eq 0) {
                 $trayMissing++
                 if ($trayMissing -ge 2) {
                     $trayMissing = 0
@@ -675,6 +988,12 @@ $GuardDataDir = if ($env:ProgramFiles -and $PSScriptRoot -like "$env:ProgramFile
 if (-not (Test-Path $GuardDataDir)) { New-Item -ItemType Directory -Path $GuardDataDir -Force | Out-Null }
 $LogFile = Join-Path $GuardDataDir 'guard.log'
 . ([scriptblock]::Create($Shared))
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+# Changing settings needs admin (the config folder is admin-only): say so clearly instead of failing quietly
+if (($SetIP -or $AllowCurrentIP -or $FirewallOnce) -and -not $isAdmin) { 'Needs Administrator (run it elevated).'; exit 2 }
+if ($isAdmin -and -not $Check -and -not $DryRun) {
+    try { Protect-ConfigDir } catch { Write-GuardLog "config folder protection error: $($_.Exception.Message)" }
+}
 
 # ---------- one-shot commands ----------
 if ($Check) {
@@ -694,7 +1013,8 @@ if ($Check) {
 
 if ($SetIP) {
     $list = @($SetIP -split '[,; ]+' | Where-Object { $_ })
-    foreach ($x in $list) { $t = $null; if (-not [System.Net.IPAddress]::TryParse($x, [ref]$t)) { "Not a valid IP: $x"; exit 1 } }
+    if ($list.Count -eq 0) { 'No IP given.'; exit 1 }
+    foreach ($x in $list) { $t = $null; if (-not [System.Net.IPAddress]::TryParse($x, [ref]$t) -or $x -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { "Not a valid IP: $x"; exit 1 } }
     Set-Content -Path $AllowedExitFile -Value $list
     Write-GuardLog "allowed exit IP(s) set by user: $($list -join ', ')"
     Write-Event "IP مجاز عوض شد: $($list -join '، ')"
@@ -717,7 +1037,9 @@ if ($AllowCurrentIP) {
 
 if ($DryRun) {
     $f = Find-AnthropicProcesses
-    $w = Update-Firewall $f.Paths -WhatIf
+    # plus every program that already has a rule (programs.txt): the same list the guard uses, even when it is not running now
+    $known = @(); try { if ([System.IO.File]::Exists($ProgramsFile)) { $known = @([System.IO.File]::ReadAllLines($ProgramsFile) | Where-Object { $_ -and (Test-Path $_) }) } } catch { }
+    $w = Update-Firewall (@(@($f.Paths) + $known | Where-Object { $_ } | Sort-Object -Unique)) -WhatIf
     "Claude programs blocked outside the VPN:"; $w.Programs | ForEach-Object { "  $_" }
     "Blocked on adapters (not VPN):"; $w.Interfaces | ForEach-Object { "  $_" }
     "Claude server addresses blocked outside the VPN:"; "  $($w.IPs -join ', ')"
@@ -730,8 +1052,9 @@ if ($FirewallOnce) { $f = Find-AnthropicProcesses; Update-Firewall $f.Paths; exi
 # ---------- guard ----------
 $mutex = New-Object System.Threading.Mutex($false, 'Global\ClaudeVpnGuard')
 if (-not $mutex.WaitOne(10000)) { exit 0 }
+# tell the watchdog at once that the guard is here (the first status write is a few seconds away)
+if ($isAdmin) { try { [System.IO.File]::WriteAllText($HeartbeatFile, (Get-Date).ToString('o')) } catch { } }
 
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) { Write-GuardLog 'WARNING: not elevated - firewall rules cannot be changed' }
 
 $st = Get-VpnState
@@ -757,15 +1080,28 @@ $lastKey = $st.Key
 $lastOkAt = Get-Date
 $wasAllowed = $true
 $hadClaude = $false
-$blockedAt = $null
+$blockedAt = $null; $lastKill = ''; $sync.Ep = $null
 # Status file for the tray icon (tray-icon.ps1), and a flag file the tray uses to ask "check now"
 $StatusFile = Join-Path $DataDir 'status.json'
 $CheckFlag  = Join-Path $DataDir 'check-now.flag'
 $FullFlag   = Join-Path $DataDir 'full-check.flag'
 $lastStatus = ''; $lastStatusAt = [DateTime]::MinValue
+# Cheap change detection (see CvgWatch): the full network check runs only when the proxy setting or an
+# adapter/route/address changes, and at least once a second (that also notices a VPN proxy that stopped).
+$watchOn = $false; try { $watchOn = [CvgWatch]::Start() } catch { }
+if (-not $watchOn) { Write-GuardLog 'change notifications not available -> full network check every round (more CPU)' }
+$lastSig = ''; $lastFull = [DateTime]::MinValue
+$procs = @(); $lastProcs = [DateTime]::MinValue
+if ($isAdmin) { Initialize-FastLock }
+if ($isAdmin) { Unlock-Browsers }   # clean up after an earlier run (the first check decides again right away)
 
 while ($true) {
-    $st = Get-VpnState
+    $now = Get-Date
+    # read the cheap signature FIRST, then the state: a change in between is still seen on the next round
+    $sig = if ($watchOn) { "$([CvgWatch]::ProxySig())#$([CvgWatch]::Gen)" } else { '' }
+    if (-not $watchOn -or $sig -ne $lastSig -or ($now - $lastFull).TotalMilliseconds -ge 1000) {
+        $st = Get-VpnState; $lastSig = $sig; $lastFull = $now
+    }
     $sync.VpnPresent = $st.Present
     if ([System.IO.File]::Exists($CheckFlag)) {
         try { [System.IO.File]::Delete($CheckFlag) } catch { }
@@ -785,13 +1121,26 @@ while ($true) {
     }
 
     $allowedNow = $st.Present -and $sync.ExitOk
-    $procs = @(Get-ClaudeProcesses $sync.ProcNames)
-    $sync.ClaudeRunning = $procs.Count -gt 0
+    # Claude programs: looked up twice a second, and at once when Claude has just become blocked.
+    # (While blocked, the firewall lockdown already cuts Claude off; closing it is the second layer.)
+    $fresh = $false; $killedN = 0
+    if ((-not $allowedNow -and $wasAllowed) -or ($now - $lastProcs).TotalMilliseconds -ge 500) {
+        $procs = @(Get-ClaudeProcesses $sync.ProcNames); $lastProcs = $now; $fresh = $true
+        $sync.ClaudeRunning = $procs.Count -gt 0
+    }
 
     if (-not $allowedNow) {
-        if ($procs.Count -gt 0) {
+        # FIRST cut the network (firewall + browsers, milliseconds), then close the Claude programs
+        if ($wasAllowed -and $isAdmin) {
+            $lf = [Diagnostics.Stopwatch]::StartNew(); Lock-Fast
+            Write-GuardLog "instant lock: firewall + browsers in $($lf.ElapsedMilliseconds) ms (browser connections ended so far: $([CvgWatch]::Resets))"
+        }
+        if ($fresh -and $procs.Count -gt 0) {
             $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+            $killedN = $procs.Count
             Write-GuardLog "Claude blocked -> killed $($procs.Count) process(es): $(($procs | Select-Object -ExpandProperty ProcessName -Unique) -join ', ')"
+            $procs = @(); $sync.ClaudeRunning = $false
+            $lastKill = (Get-Date).ToString('o')   # the tray tells the user why Claude was closed
         }
         if ($wasAllowed) {
             $blockedAt = Get-Date
@@ -806,12 +1155,23 @@ while ($true) {
                       elseif ($sync.Why -eq 'noanswer') { 'VPN جواب نمیده' }
                       elseif ($sync.Why -eq 'noallowed') { 'IP مجاز تنظیم نشده' }
                       else { 'شبکه یا سرور VPN عوض شد' }
-            $killed = if ($procs.Count -gt 0) { "Claude بسته شد — {0} ($($procs.Count) برنامه، در $gapMs میلی‌ثانیه)" } else { 'Claude مسدود شد — {0}' }
+            $killed = if ($killedN -gt 0) { "Claude بسته شد — {0} ($killedN برنامه، در $gapMs میلی‌ثانیه)" } else { 'Claude مسدود شد — {0}' }
             Write-Event ($killed -f $reason)
+            $ep = @{ Start = $blockedAt; Seen = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)); IPs = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)) }
+            if ($sync.ExitIP -and ($sync.Why -eq 'wrong' -or $sync.Why -eq 'split')) { [void]$ep.IPs.Add([string]$sync.ExitIP) }
+            $sync.Ep = $ep
         }
     } else {
         $lastOkAt = Get-Date
-        if (-not $wasAllowed) { Write-GuardLog 'Claude allowed again' }
+        if (-not $wasAllowed) {
+            if ($isAdmin) { Unlock-Browsers }
+            Write-GuardLog 'Claude allowed again'
+            $ep = $sync.Ep; $sync.Ep = $null
+            $secs = if ($ep) { [int]((Get-Date) - $ep.Start).TotalSeconds } else { 0 }
+            $dur = if ($secs -ge 60) { "$([int][Math]::Floor($secs / 60)) دقیقه و $($secs % 60) ثانیه" } else { "$secs ثانیه" }
+            $more = if ($ep -and $ep.Seen.Count -gt 0) { "؛ در این مدت: $(@($ep.Seen) -join '، ')" } else { '' }
+            Write-Event "Claude آزاد شد — IP درسته ($($sync.ExitIP))؛ مدت مسدودی: $dur$more"
+        }
         # Claude just started -> verify the exit IP right now
         if ($procs.Count -gt 0 -and -not $hadClaude) { $sync.CheckNow = $true }
         if (((Get-Date) - $lastSelf).TotalSeconds -ge 5) {
@@ -831,11 +1191,11 @@ while ($true) {
     $why = if ($allowedNow) { 'ok' } elseif (-not $st.Present) { 'novpn' } else { [string]$sync.Why }
     $cty = [string]$sync.Country
     $country = if ($sync.ExitIP -and $cty.StartsWith("$($sync.ExitIP)|")) { $cty.Substring($cty.IndexOf('|') + 1) } else { '' }
-    $key = "$allowedNow|$why|$($sync.ExitIP)|$($sync.ClaudeRunning)|$country|$($sync.ForcedDone)"
+    $key = "$allowedNow|$why|$($sync.ExitIP)|$($sync.ClaudeRunning)|$country|$($sync.ForcedDone)|$lastKill"
     if ($key -ne $lastStatus -or ((Get-Date) - $lastStatusAt).TotalSeconds -ge 2) {
         $lastStatus = $key; $lastStatusAt = Get-Date
         $obj = [ordered]@{ allowed = [bool]$allowedNow; why = $why; exitIP = [string]$sync.ExitIP; country = $country; forcedDone = [string]$sync.ForcedDone
-                           allowedIPs = @(Get-AllowedExitIPs); claudeRunning = [bool]$sync.ClaudeRunning
+                           allowedIPs = @(Get-AllowedExitIPs); claudeRunning = [bool]$sync.ClaudeRunning; killedAt = $lastKill
                            time = (Get-Date).ToString('o') }
         # File.Replace swaps the file in one step, so the tray never finds it missing or half written
         try {
@@ -846,6 +1206,8 @@ while ($true) {
             }
             else { [System.IO.File]::Move("$StatusFile.tmp", $StatusFile) }
         } catch { $lastStatusAt = [DateTime]::MinValue }   # try again on the next round (100 ms)
+        # "still alive" for the watchdog (admin-only folder, so no other program can fake it)
+        if ($isAdmin) { try { [System.IO.File]::WriteAllText($HeartbeatFile, (Get-Date).ToString('o')) } catch { } }
     }
     Start-Sleep -Milliseconds $IntervalMs
 }

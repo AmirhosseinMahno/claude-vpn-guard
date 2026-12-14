@@ -11,17 +11,17 @@ param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'ClaudeVpnGuard')
 )
 $ErrorActionPreference = 'Stop'
-$Version = '1.2.2'
+$Version = '1.3.0'
 $src     = $PSScriptRoot
 $dataDir = Join-Path $env:ProgramData 'ClaudeVpnGuard'
-$files   = 'guard.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'setup.ps1', 'uninstall.ps1', 'installer.ps1'
+$files   = 'guard.ps1', 'watchdog.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'setup.ps1', 'uninstall.ps1', 'installer.ps1'
 function Out-Line($m) { [Console]::Out.WriteLine($m); [Console]::Out.Flush() }
 
 try {
     # ---------- 0) checks ----------
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $admin) { Out-Line 'ERROR:not-admin'; exit 1 }
-    foreach ($f in 'guard.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'uninstall.ps1') {
+    foreach ($f in 'guard.ps1', 'watchdog.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'uninstall.ps1') {
         if (-not (Test-Path (Join-Path $src $f))) { Out-Line "ERROR:missing $f"; exit 1 }
     }
     $list = @($AllowedIP -split '[,;\s]+' | Where-Object { $_ })
@@ -40,9 +40,9 @@ try {
 
     # ---------- 1) stop an older version ----------
     Out-Line 'STEP:stop'
-    foreach ($tn in 'ClaudeVpnGuard', 'ClaudeVpnGuardTray') { Stop-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue }
+    foreach ($tn in 'ClaudeVpnGuardWatchdog', 'ClaudeVpnGuard', 'ClaudeVpnGuardTray') { Stop-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue }
     Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-        Where-Object { ($_.CommandLine -like '*guard.ps1*' -or $_.CommandLine -like '*tray-icon.ps1*') -and $_.ProcessId -ne $PID -and $_.CommandLine -notlike '*installer.ps1*' } |
+        Where-Object { ($_.CommandLine -like '*guard.ps1*' -or $_.CommandLine -like '*watchdog.ps1*' -or $_.CommandLine -like '*tray-icon.ps1*') -and $_.ProcessId -ne $PID -and $_.CommandLine -notlike '*installer.ps1*' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 500
 
@@ -57,10 +57,13 @@ try {
     }
     Get-ChildItem $InstallDir -File | Unblock-File -ErrorAction SilentlyContinue
 
-    # ---------- 3) data folder (settings + reports), writable by the tray icon ----------
+    # ---------- 3) data folder (reports + the tray's flags), files inside writable by the tray icon ----------
+    # Users may change files INSIDE it, but not delete or rename the folder. The settings that decide what is
+    # allowed go to its "config" subfolder, which is admin-only (guard.ps1 sets that up: Protect-ConfigDir).
     Out-Line 'STEP:data'
     New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
-    & icacls.exe $dataDir /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null   # Users: modify
+    & icacls.exe $dataDir /remove:g '*S-1-5-32-545' | Out-Null
+    & icacls.exe $dataDir /grant '*S-1-5-32-545:(OI)(CI)(IO)M' | Out-Null   # Users: modify the files inside only
     if ($Language) { [System.IO.File]::WriteAllText((Join-Path $dataDir 'language.txt'), $Language) }   # empty = keep the earlier choice
     $guard = Join-Path $InstallDir 'guard.ps1'
 
@@ -96,6 +99,12 @@ try {
     $tp = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
     # restart the tray icon if Windows ends it by mistake (closing it from its menu exits normally and is not restarted)
     $ts = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+    # watchdog: SYSTEM, from Windows start. If the guard stops answering, it blocks Claude everywhere (fail closed).
+    $wd = Join-Path $InstallDir 'watchdog.ps1'
+    $wa = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$wd`""
+    $wp = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    $ws = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+    Register-ScheduledTask -TaskName 'ClaudeVpnGuardWatchdog' -Action $wa -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal $wp -Settings $ws -Description 'Claude VPN Guard: blocks Claude if the guard stops answering' -Force | Out-Null
     Register-ScheduledTask -TaskName 'ClaudeVpnGuardTray' -Action $ta -Trigger $trig -Principal $tp -Settings $ts -Description 'Claude VPN Guard: status icon next to the clock' -Force | Out-Null
 
     # ---------- 7) shortcuts (desktop + Start menu) ----------
@@ -161,6 +170,7 @@ try {
     $statusFile = Join-Path $dataDir 'status.json'
     for ($i = 0; $i -lt 30 -and -not (Test-Path $statusFile); $i++) { Start-Sleep -Milliseconds 500 }
     if (-not (Test-Path $statusFile)) { Out-Line 'WARN:guard-slow' }
+    Start-ScheduledTask -TaskName 'ClaudeVpnGuardWatchdog' -ErrorAction SilentlyContinue   # after the guard is up
     Out-Line "OK:done $Version"
     exit 0
 } catch {

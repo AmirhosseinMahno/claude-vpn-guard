@@ -16,7 +16,7 @@ $App      = $PSScriptRoot
 $Setup    = Join-Path $App 'setup.ps1'
 $Guard    = Join-Path $App 'guard.ps1'
 $DataDir  = Join-Path $env:ProgramData 'ClaudeVpnGuard'
-$Version  = '1.2.2'
+$Version  = '1.3.0'
 $Tmp      = Join-Path $env:TEMP ("cvg-install-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $Tmp -Force | Out-Null
 
@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Path $Tmp -Force | Out-Null
 $T = @{
  fa = @{
   title = 'نصب Claude VPN Guard'; sub = "نسخه‌ی $Version  ·  ابزار رایگان و غیررسمی"
-  intro = "این ابزار مطمئن میشه که Claude فقط از راه VPN و با IP مجاز تو کار کنه.`r`nاگه VPN قطع بشه یا IP عوض بشه، همون لحظه جلوی Claude گرفته میشه."
+  intro = "این ابزار Claude رو فقط وقتی آزاد می‌ذاره که VPN وصل باشه و IP خروجی همون IP مجاز تو باشه.`r`nاگه VPN قطع بشه یا IP عوض بشه، Claude در کسری از ثانیه مسدود میشه.`r`nراهنما دقیق میگه چی تضمین میشه و چی نه."
   status = 'وضعیت الان'; checking = 'در حال بررسی VPN و IP فعلی...'
   vpnOk = 'یه VPN وصل پیدا شد'; vpnNo = 'هیچ VPN وصلی پیدا نشد'
   ipNow = 'IP فعلی تو:'; ipNone = 'معلوم نیست'
@@ -42,7 +42,7 @@ $T = @{
   s_ip = 'ذخیره‌ی IP مجاز'; s_firewall = 'ساخت قانون‌های فایروال و DNS'; s_tasks = 'اجرای خودکار با روشن شدن ویندوز'
   s_shortcuts = 'ساخت میان‌برها روی دسکتاپ و منوی استارت'; s_register = 'ثبت در لیست برنامه‌های ویندوز'; s_start = 'روشن کردن نگهبان'
   doneTitle = 'نصب تموم شد'
-  doneText = "• یه سپر کنار ساعت ویندوز اومده: سبز یعنی Claude آزاده، قرمز یعنی مسدوده.`r`n`r`n• برای باز کردن Claude، از آیکون «Claude (VPN)» روی دسکتاپ استفاده کن.`r`n`r`n• برای عوض کردن IP مجاز یا دیدن گزارش، روی سپر کنار ساعت کلیک کن. اگه سپر رو بستی، با آیکون «Claude VPN Guard» روی دسکتاپ برمی‌گرده.`r`n`r`n• نگهبان با هر بار روشن شدن ویندوز خودش اجرا میشه."
+  doneText = "• یه سپر کنار ساعت ویندوز اومده: سبز یعنی Claude آزاده، قرمز یعنی مسدوده.`r`n`r`n• برای باز کردن Claude، از آیکون «Claude (VPN)» روی دسکتاپ استفاده کن.`r`n`r`n• برای عوض کردن IP مجاز یا دیدن گزارش، روی سپر کنار ساعت کلیک کن. اگه سپر رو بستی، با آیکون «Claude VPN Guard» روی دسکتاپ برمی‌گرده.`r`n`r`n• نگهبان با هر بار روشن شدن ویندوز خودش اجرا میشه. اگه یه وقت از کار بیفته، «نگهبانِ نگهبان» Claude رو همه‌جا می‌بنده تا برگرده."
   openGuide = 'باز کردن راهنما'; finish = 'پایان'
   failTitle = 'نصب انجام نشد'; failText = 'یه مشکل پیش اومد. متن خطا پایینه. اگه نتونستی حلش کنی، همین متن رو برای سازنده بفرست.'
   close = 'بستن'; lang = 'English'
@@ -51,7 +51,7 @@ $T = @{
  }
  en = @{
   title = 'Install Claude VPN Guard'; sub = "Version $Version  ·  free, unofficial tool"
-  intro = 'This tool makes sure Claude only works while you are connected through your VPN with YOUR allowed IP. If the VPN drops or the IP changes, Claude is stopped at that very moment.'
+  intro = 'Claude is allowed only while the VPN is connected and the exit IP is your allowed IP. If the VPN drops or the IP changes, Claude is blocked within a fraction of a second. The guide says exactly what is and is not guaranteed.'
   status = 'Current status'; checking = 'Checking the VPN and your current IP...'
   vpnOk = 'A connected VPN was found'; vpnNo = 'No connected VPN was found'
   ipNow = 'Your current IP:'; ipNone = 'unknown'
@@ -69,7 +69,7 @@ $T = @{
   s_ip = 'Saving the allowed IP'; s_firewall = 'Creating firewall and DNS rules'; s_tasks = 'Starting automatically with Windows'
   s_shortcuts = 'Creating desktop and Start menu shortcuts'; s_register = 'Adding to the Windows apps list'; s_start = 'Starting the guard'
   doneTitle = 'Installation finished'
-  doneText = "• A shield is now next to the Windows clock: green = Claude is allowed, red = Claude is blocked.`r`n`r`n• To open Claude, use the ""Claude (VPN)"" icon on your desktop.`r`n`r`n• To change the allowed IP or see the report, click the shield next to the clock. If you close the shield, the ""Claude VPN Guard"" desktop icon brings it back.`r`n`r`n• The guard starts by itself every time Windows starts."
+  doneText = "• A shield is now next to the Windows clock: green = Claude is allowed, red = Claude is blocked.`r`n`r`n• To open Claude, use the ""Claude (VPN)"" icon on your desktop.`r`n`r`n• To change the allowed IP or see the report, click the shield next to the clock. If you close the shield, the ""Claude VPN Guard"" desktop icon brings it back.`r`n`r`n• The guard starts by itself every time Windows starts. If it ever stops, a backup watchdog blocks Claude everywhere until it is back."
   openGuide = 'Open the guide'; finish = 'Finish'
   failTitle = 'Installation failed'; failText = 'Something went wrong. The error is below. If you cannot fix it, send this text to the author.'
   close = 'Close'; lang = 'فارسی'
@@ -160,8 +160,16 @@ $btnCancel  = Put (New-Btn $false) $p1 284 384 120 36
 $p2 = New-Page; $f.Controls.Add($p2)
 $prTitle = Put (New-Lbl (F 12 -Bold) $C.Fore) $p2 28 18 504 30
 $prWait  = Put (New-Lbl (F 9) $C.Sub) $p2 28 50 504 22
-$bar = Put (New-Object Windows.Forms.ProgressBar) $p2 28 82 504 8
-$bar.Maximum = $StepKeys.Count; $bar.Style = 'Continuous'
+# progress bar drawn by us: the Windows one stayed an empty white strip (and ignores the dark theme)
+$bar = Put (New-Object Windows.Forms.Panel) $p2 28 82 504 6
+$bar.BackColor = $C.Border
+$barFill = New-Object Windows.Forms.Panel; $barFill.BackColor = $C.Accent; $barFill.Width = 0; $bar.Controls.Add($barFill)
+$script:BarMax = $StepKeys.Count
+function Set-Bar([int]$v) {
+    $v = [Math]::Min($script:BarMax, [Math]::Max(0, $v)); $w = [int]($bar.Width * $v / $script:BarMax)
+    $barFill.Height = $bar.Height; $barFill.Width = $w
+    $barFill.Left = if ($script:L -eq 'fa') { $bar.Width - $w } else { 0 }   # Persian fills from the right
+}
 $stepLbls = @{}; $yy = 106
 foreach ($k in $StepKeys) { $stepLbls[$k] = Put (New-Lbl (F 9.5) $C.Sub) $p2 28 $yy 504 28; $yy += 30 }
 
@@ -186,7 +194,8 @@ $btnClose = Put (New-Btn $false) $p4 412 384 120 36
 # ---------------- state ----------------
 $script:Vpn = $null; $script:CurIP = $null; $script:Page = $p1
 $script:Existing = @()
-$af = Join-Path $DataDir 'allowed-exit-ips.txt'
+$af = Join-Path $DataDir 'config\allowed-exit-ips.txt'                   # since 1.3.0 (admin-only folder)
+if (-not (Test-Path $af)) { $af = Join-Path $DataDir 'allowed-exit-ips.txt' }   # older versions
 if (Test-Path $af) { $script:Existing = @(Get-Content $af | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }) }
 if ($script:Existing.Count) { $ipBox.Text = $script:Existing -join ', ' }
 $script:DoneSteps = @{}; $script:Warnings = @()
@@ -274,7 +283,7 @@ $timer.add_Tick({
         if ($ln -match '^STEP:(\w+)') {
             $idx = [array]::IndexOf($StepKeys, $Matches[1])
             for ($k = 0; $k -lt $idx; $k++) { $script:DoneSteps[$StepKeys[$k]] = $true }
-            $bar.Value = [Math]::Max(0, $idx)
+            Set-Bar $idx
             $stepLbls[$Matches[1]].ForeColor = $C.Fore
         } elseif ($ln -match '^WARN:guard-slow') { $script:Warnings += 'warn_guard' }
         elseif ($ln -match '^WARN:no-firewall-rules') { $script:Warnings += 'warn_fw' }
@@ -285,7 +294,7 @@ $timer.add_Tick({
     $script:Job = $null; $langB.Enabled = $true
     $ok = ($lines | Where-Object { $_ -like 'OK:done*' }) -and $j.P.ExitCode -eq 0
     if ($ok) {
-        foreach ($k in $StepKeys) { $script:DoneSteps[$k] = $true }; $bar.Value = $bar.Maximum
+        foreach ($k in $StepKeys) { $script:DoneSteps[$k] = $true }; Set-Bar $script:BarMax
         Set-Lang; Show-Page $p3
     } else {
         $errTxt = (Read-Lines (Join-Path $Tmp 'setup.err')) -join "`r`n"
@@ -336,7 +345,7 @@ if ($Preview) {
     Save-Shot 'installer-1-ip'
     $script:Vpn = $false; $script:CurIP = $null; Update-Status; Save-Shot 'installer-1-novpn'
     Show-Page $p2; foreach ($k in 'stop', 'copy', 'data', 'ip') { $script:DoneSteps[$k] = $true }; Set-Lang
-    foreach ($k in $StepKeys) { if ($script:DoneSteps[$k]) { $stepLbls[$k].ForeColor = $C.Ok } }; $stepLbls['firewall'].ForeColor = $C.Fore; $bar.Value = 4
+    foreach ($k in $StepKeys) { if ($script:DoneSteps[$k]) { $stepLbls[$k].ForeColor = $C.Ok } }; $stepLbls['firewall'].ForeColor = $C.Fore; Set-Bar 4
     Save-Shot 'installer-2-progress'
     Show-Page $p3; Save-Shot 'installer-3-done'
     $f.Close(); exit 0
