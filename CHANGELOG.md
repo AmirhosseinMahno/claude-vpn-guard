@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1
+
+<div dir="rtl">
+
+‏• **رفع مشکل:** با اینکه IP درست بود، Chrome گاهی تا ۱۵ دقیقه claude.ai رو با پیام «This page is blocked» بسته نگه می‌داشت. دلیلش یه قفل اضافه روی Chrome، Edge و Brave بود که این مرورگرها فقط هر ۱۵ دقیقه یه بار می‌خوننش. این قفل حذف شد و نگهبان باقی‌مونده‌اش رو خودش پاک می‌کنه. قطع شدن فوری تب claude.ai مثل قبل کار می‌کنه، چون از راه تنظیمات پراکسی و قطع اتصال‌های مرورگر انجام میشه، نه از راه این قفل.
+
+</div>
+
+- Fix: Chrome could keep claude.ai blocked ("This page is blocked") for up to 15 minutes after the right IP was back. The Chrome/Edge/Brave `URLBlocklist` policy is no longer used: Chrome reads registry policy only every 15 minutes, so it blocked late and unblocked late. The guard removes entries left by 1.3.0 (never the user's own). The instant browser cut-off (proxy bypass + ending browser connections) is unchanged.
+
 ## 1.3.0
 
 <div dir="rtl">
@@ -37,7 +47,9 @@
 - Event log: one line when a block starts and one summary line when it ends (duration and what happened meanwhile); in between only a new wrong server IP gets its own line.
 - "Claude (VPN)" shortcut answers at once from the guard's status and says exactly why Claude was not opened.
 - If Claude is opened while blocked and the guard closes it, a notification says why.
-- `guard.ps1 -DryRun` also lists the programs that already have a firewall rule (programs.txt).## 1.2.2
+- `guard.ps1 -DryRun` also lists the programs that already have a firewall rule (programs.txt).
+
+## 1.2.2
 - Looks: the IP Save button shows the Windows permission shield, "Previous/Next day" are dimmed when there is no other day, the installer progress bar really fills, Persian text uses Persian digits for counts, and the full check also shows the backup watchdog and the settings lock. Texts no longer claim "every 0.1 s"; the installer intro says what is guaranteed.
 - No more false "The guard is not running!" pop-ups. The guard now swaps its status file in one step, and the shield shows "off" only when the guard has really been silent for 15 seconds (a single unlucky read, or waking up from sleep, no longer counts).
 - No pop-up in the first seconds after Windows starts, while the guard is still starting.
