@@ -575,25 +575,32 @@ function Set-Lockdown([bool]$on, $extraPaths) {
 # A browser does not talk to Claude itself: it talks to the VPN app's local proxy (127.0.0.1), and the VPN app
 # talks to Claude. The firewall therefore cannot tell a claude.ai tab from any other page. So while Claude is
 # blocked, the guard also:
-#  1) tells Chrome / Edge / Brave (Windows policy "URLBlocklist", read live) not to open Claude's sites, and
-#  2) puts Claude's sites on the system proxy's bypass list: requests from a tab that is already open then
-#     go DIRECTLY, without the VPN app, and hit the firewall wall (or the lockdown rule on the VPN adapter).
-# Both are removed again as soon as the allowed exit IP is verified.
+#  1) puts Claude's sites on the system proxy's bypass list: requests from a tab that is already open then
+#     go DIRECTLY, without the VPN app, and hit the firewall wall (or the lockdown rule on the VPN adapter), and
+#  2) ends the browsers' open connections to the VPN app's local ports (CvgWatch, see Lock-Fast).
+# Both are undone as soon as the allowed exit IP is verified.
+# Versions 1.3.0 and older also set the Chrome / Edge / Brave policy "URLBlocklist". Not any more: Chrome reads
+# registry policy only every 15 minutes (or after a Group Policy refresh), so it blocked too late and, worse,
+# kept claude.ai blocked for up to 15 minutes after the right IP was back. Clear-BrowserPolicy removes what
+# those versions (or the old watchdog) left behind, and never touches the user's own entries.
 $BrowserPolicyKeys = 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist', 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist',
                      'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave\URLBlocklist'
 $BypassHosts = @(foreach ($d in $ClaudeDomains) { $d; "*.$d" })
-function Set-BrowserPolicy([bool]$on) {
+function Clear-BrowserPolicy {
+    $changed = $false
     foreach ($k in $BrowserPolicyKeys) {
-        $cur = @()
-        if (Test-Path $k) { $it = Get-Item $k; $cur = @($it.GetValueNames() | Where-Object { $_ -match '^\d+$' } | Sort-Object { [int]$_ } | ForEach-Object { [string]$it.GetValue($_) }) }
-        $keep = @($cur | Where-Object { $ClaudeDomains -notcontains $_ })   # never touch the user's own entries
-        $want = if ($on) { @($keep) + @($ClaudeDomains) } else { $keep }
+        if (-not (Test-Path $k)) { continue }
+        $it = Get-Item $k
+        $cur = @($it.GetValueNames() | Where-Object { $_ -match '^\d+$' } | Sort-Object { [int]$_ } | ForEach-Object { [string]$it.GetValue($_) })
+        $want = @($cur | Where-Object { $ClaudeDomains -notcontains $_ })   # never touch the user's own entries
         if (($want -join '|') -eq ($cur -join '|')) { continue }
+        $changed = $true
         if ($want.Count -eq 0) { Remove-Item $k -Recurse -Force -ErrorAction SilentlyContinue; continue }
         if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
         foreach ($n in (Get-Item $k).GetValueNames()) { if ($n -match '^\d+$') { Remove-ItemProperty $k -Name $n } }
         $i = 0; foreach ($v in $want) { $i++; New-ItemProperty $k -Name "$i" -Value $v -PropertyType String -Force | Out-Null }   # Chrome needs 1, 2, 3 ... with no gap
     }
+    return $changed
 }
 $BrowserNames = [string[]]@('chrome', 'msedge', 'brave', 'firefox', 'opera', 'vivaldi', 'claude')
 $FastLockName = 'ClaudeVpnGuard-FastLock'   # not "...Lockdown*": it is created once and only switched on and off
@@ -804,7 +811,8 @@ while ($sync.Run) {
         if ($wantLock -ne $lockdownOn) {
 
             try { Set-Lockdown $wantLock $sync.ExtraPaths; $lockdownOn = $wantLock; Write-GuardLog "lockdown firewall rule: $(if ($wantLock) { 'ON' } else { 'OFF' })" } catch { Write-GuardLog "lockdown error: $($_.Exception.Message)" }
-            try { Set-BrowserPolicy $wantLock; Write-GuardLog "browser policy (Chrome/Edge/Brave): $(if ($wantLock) { 'ON' } else { 'OFF' }); bypass re-applied $([CvgWatch]::Reasserts)x, browser connections ended so far: $([CvgWatch]::Resets)" } catch { Write-GuardLog "browser policy error: $($_.Exception.Message)" }
+            Write-GuardLog "browser lock: bypass re-applied $([CvgWatch]::Reasserts)x, browser connections ended so far: $([CvgWatch]::Resets)"
+            try { if (Clear-BrowserPolicy) { Write-GuardLog 'removed the old Chrome/Edge/Brave URLBlocklist entries (no longer used)' } } catch { Write-GuardLog "browser policy cleanup error: $($_.Exception.Message)" }
         }
         # 3) firewall + DNS rules. Reading the adapters costs about half a second of CPU, so it is done only when
         #    Windows reports an adapter/route change (CvgWatch), when new Claude programs were found, after an

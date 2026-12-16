@@ -14,8 +14,6 @@ $LogFile    = Join-Path $DataDir 'guard.log'
 $EventsFile = Join-Path $DataDir 'events.log'
 $Prefix     = 'ClaudeVpnGuard-Lockdown'   # same rules the guard uses while the exit IP is not verified
 $ClaudeIPs  = @('160.79.104.0/21', '2607:6bc0::/48', '34.36.57.103', '34.120.108.227')
-$Domains    = 'claude.ai', 'claude.com', 'anthropic.com', 'claudeusercontent.com', 'claudemcpcontent.com'
-$PolicyKeys = 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist', 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist', 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave\URLBlocklist'
 $StaleSec   = 6     # the guard writes every 2 s
 
 function Write-Line($file, $line) { try { [System.IO.File]::AppendAllText($file, $line + "`r`n", [System.Text.Encoding]::UTF8) } catch { } }
@@ -31,15 +29,6 @@ function Lock-Claude {
     }
     $ips = @($ClaudeIPs) + @(Get-Content $Learned | ForEach-Object { $_.Trim() } | Where-Object { $t = $null; $_ -and [System.Net.IPAddress]::TryParse(($_ -split '/')[0], [ref]$t) })
     New-NetFirewallRule -DisplayName "$Prefix-IPs" -Description 'Claude websites blocked: the guard is not answering (watchdog)' -Direction Outbound -Action Block -RemoteAddress @($ips | Sort-Object -Unique) -Profile Any | Out-Null
-    # browsers (Chrome / Edge / Brave) must not open Claude's sites either; the guard removes this when it is back
-    foreach ($k in $PolicyKeys) {
-        $cur = @(); if (Test-Path $k) { $it = Get-Item $k; $cur = @($it.GetValueNames() | Where-Object { $_ -match '^\d+$' } | Sort-Object { [int]$_ } | ForEach-Object { [string]$it.GetValue($_) }) }
-        $want = @($cur | Where-Object { $Domains -notcontains $_ }) + $Domains
-        if (($want -join '|') -eq ($cur -join '|')) { continue }
-        if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
-        foreach ($n in (Get-Item $k).GetValueNames()) { if ($n -match '^\d+$') { Remove-ItemProperty $k -Name $n } }
-        $i = 0; foreach ($v in $want) { $i++; New-ItemProperty $k -Name "$i" -Value $v -PropertyType String -Force | Out-Null }
-    }
     try { [System.IO.File]::WriteAllText($Flag, (Get-Date).ToString('o')) } catch { }
     return $progs.Count
 }

@@ -11,7 +11,7 @@ param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'ClaudeVpnGuard')
 )
 $ErrorActionPreference = 'Stop'
-$Version = '1.3.0'
+$Version = '1.3.1'
 $src     = $PSScriptRoot
 $dataDir = Join-Path $env:ProgramData 'ClaudeVpnGuard'
 $files   = 'guard.ps1', 'watchdog.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'setup.ps1', 'uninstall.ps1', 'installer.ps1'
