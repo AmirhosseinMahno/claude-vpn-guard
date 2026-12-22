@@ -11,7 +11,7 @@ param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'ClaudeVpnGuard')
 )
 $ErrorActionPreference = 'Stop'
-$Version = '1.3.1'
+$Version = '1.3.2'
 $src     = $PSScriptRoot
 $dataDir = Join-Path $env:ProgramData 'ClaudeVpnGuard'
 $files   = 'guard.ps1', 'watchdog.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'setup.ps1', 'uninstall.ps1', 'installer.ps1'
@@ -69,8 +69,11 @@ try {
 
     # ---------- 4) allowed exit IP(s) ----------
     Out-Line 'STEP:ip'
-    $r = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -SetIP ($list -join ',')
-    if ($LASTEXITCODE -ne 0) { Out-Line "ERROR:setip $r"; exit 1 }
+    $now = @(); try { $now = @([System.IO.File]::ReadAllLines((Join-Path $dataDir 'config\allowed-exit-ips.txt')) | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) } catch { }
+    if (($now -join ',') -ne ($list -join ',')) {   # an update with the same IP is not a change
+        $r = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -SetIP ($list -join ',')
+        if ($LASTEXITCODE -ne 0) { Out-Line "ERROR:setip $r"; exit 1 }
+    }
 
     # ---------- 5) firewall + DNS rules ----------
     Out-Line 'STEP:firewall'
@@ -106,6 +109,11 @@ try {
     $ws = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
     Register-ScheduledTask -TaskName 'ClaudeVpnGuardWatchdog' -Action $wa -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal $wp -Settings $ws -Description 'Claude VPN Guard: blocks Claude if the guard stops answering' -Force | Out-Null
     Register-ScheduledTask -TaskName 'ClaudeVpnGuardTray' -Action $ta -Trigger $trig -Principal $tp -Settings $ts -Description 'Claude VPN Guard: status icon next to the clock' -Force | Out-Null
+
+    # Start the guard right away, so the time without one stays short. It starts blocked; -Handover verifies the IP
+    # first, so an update does not close Claude when the VPN is on the right server.
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $guard -Handover | Out-Null
+    Start-ScheduledTask -TaskName 'ClaudeVpnGuard'
 
     # ---------- 7) shortcuts (desktop + Start menu) ----------
     Out-Line 'STEP:shortcuts'
@@ -157,7 +165,6 @@ try {
 
     # ---------- 9) start now ----------
     Out-Line 'STEP:start'
-    Start-ScheduledTask -TaskName 'ClaudeVpnGuard'
     # the tray icon sometimes does not start right after an old copy was stopped -> check and retry
     for ($try = 0; $try -lt 4; $try++) {
         Start-Sleep -Seconds 2

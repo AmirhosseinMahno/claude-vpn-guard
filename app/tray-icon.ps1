@@ -747,6 +747,12 @@ function Convert-OldEvent([string]$m) {
 $EventPhrasesEn = @(
     @('آدرس جدید Claude پیدا و بیرون از VPN مسدود شد', 'New Claude address found and blocked outside the VPN'),
     @('اینترنت یا VPN (.+?) قطع بود و با همون IP برگشت', 'the internet or VPN was down for $1, back with the same IP'),
+    @(' \(کامپیوتر (.+?) از این مدت خواب بود\)', ' (the PC was asleep for $1 of it)'),
+    @('کامپیوتر رفت توی حالت خواب', 'the PC went to sleep'),
+    @('نگهبان تازه روشن شد و هنوز IP رو تأیید نکرده بود', 'the guard had just started and had not verified the IP yet'),
+    @('چک IP جواب نداد', 'the IP check did not answer'),
+    @('\((\d+) برنامه\)', '($1 apps)'),
+    @('(\d+) ساعت و (\d+) دقیقه', '$1 h $2 min'),
     @('(\d+) دقیقه و (\d+) ثانیه', '$1 min $2 s'),
     @('(\d+) ثانیه', '$1 s'),
     @('(\d+) برنامه، در (\d+) میلی‌ثانیه', '$1 apps, in $2 ms'),

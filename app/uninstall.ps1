@@ -39,7 +39,7 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
 
 # 2) firewall + DNS rules
 Get-NetFirewallRule -DisplayName 'ClaudeVpnGuard-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
-Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { $_.Comment -eq 'ClaudeVpnGuard' } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force -ErrorAction SilentlyContinue }
+Get-DnsClientNrptRule -ErrorAction SilentlyContinue | Where-Object { $_.Comment -like 'ClaudeVpnGuard*' } | ForEach-Object { Remove-DnsClientNrptRule -Name $_.Name -Force -ErrorAction SilentlyContinue }
 Clear-DnsClientCache -ErrorAction SilentlyContinue
 # browser block (only Claude's own entries; anything else the user or an admin set stays)
 $doms = 'claude.ai', 'claude.com', 'anthropic.com', 'claudeusercontent.com', 'claudemcpcontent.com'
