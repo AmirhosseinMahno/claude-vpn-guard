@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-1.3.1-2563eb" alt="version">
+<img src="https://img.shields.io/badge/version-1.3.2-2563eb" alt="version">
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
 <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell&logoColor=white" alt="PowerShell 5.1">
 <img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT">
@@ -97,7 +97,7 @@ Say you only use Claude through one specific server (for example your VPN's Neth
 3. **Always-awake guard:** Windows tells it about every network change at once. On any change the guard first cuts Claude off the internet, then closes Claude, then checks the IP again.
 4. **IP check:** while Claude is open, the exit IP is checked every second (through the VPN itself). If it is not the allowed IP, Claude is closed.
 5. **Browser:** while Claude is blocked, claude.ai in your browser stays cut off too (section 5).
-6. **A guard for the guard:** a second small program watches the guard. If the guard stops, it blocks Claude everywhere until the guard is back.
+6. **A guard for the guard:** a second small program watches the guard. If the guard stops, it blocks Claude everywhere (in the browser too) until the guard is back.
 7. **Only Claude:** every other app and website keeps working normally.
 
 ---
@@ -366,6 +366,18 @@ Claude **is closed**. Why? When the VPN reconnects it may be on a different serv
 
 > 💡 Nothing ever goes to Claude with your real IP, not even before Claude is closed: the firewall wall is always on and blocks anything that tries to reach Claude without the VPN.
 
+<a id="sleep"></a>
+### What happens when I close the lid and the laptop goes to sleep?
+
+You do not have to close or turn off anything first. But **Claude is usually closed**, and that is on purpose:
+
+1. When you close the lid, Windows usually drops the VPN connection just before it sleeps. The guard blocks and closes Claude at that moment.
+2. During sleep no program runs, so nothing is sent.
+3. When the laptop wakes up, the Wi-Fi, the VPN server or the IP may have changed. So even if everything looks the same as before, the guard first blocks, checks the IP again, and allows Claude only if it is right.
+4. When the shield is green, open Claude again. Your chats are still there, but a task that was running stays unfinished, so let it finish before you close the lid.
+
+In the report you will see lines like "Claude closed — the PC went to sleep" or "blocked for: 51 min (the PC was asleep for 50 min of it)". Both are normal.
+
 ### If the VPN's own IP changes, does Claude see the new IP?
 
 **No.** This is the most important point of this tool, so read it carefully.
@@ -402,7 +414,8 @@ So if the VPN drops, every attempt Claude makes to connect hits this wall from t
 Honestly:
 
 - **Guaranteed:** while the VPN is down, Claude has no way out over Wi-Fi or cable (the firewall wall, from moment zero).
-- **Guaranteed:** if the guard itself stops, a small watchdog (running as SYSTEM) blocks Claude on all adapters within 6 seconds at most, until the guard is back and has verified the IP again.
+- **Guaranteed:** if the guard itself stops, a small watchdog (running as SYSTEM) blocks Claude on all adapters and in the browser after about 6 seconds, and closes the Claude programs if the guard is not back after about 15 seconds. Only the guard opens things again, after verifying the IP.
+- **Guaranteed:** the guard never assumes that all is well. When it starts, or when the PC wakes up from sleep, Claude is blocked until the IP is verified. If the IP check itself hangs for about 20 seconds, Claude is blocked.
 - **Browsers too:** while Claude is blocked, claude.ai is cut off within a fraction of a second in every browser that uses Windows' proxy settings (the default for Chrome, Edge, Brave and others), even a tab that was already open. Plain explanation in [section 5](#browser), technical details in [section 14](#advanced).
 - **Almost instant, but not zero:** if the VPN app jumps to another server **without dropping** (same adapter, same proxy port), Windows sees no change. Only the IP check notices, which runs every 1 s while Claude is open (plus a check with Claude's own servers every 5 s). So in this one case Claude may talk to the new server for about a second. If that matters to you, turn off automatic server switching in your VPN app.
 - **Outside this tool:** the IP is only one signal. Windows time zone and language, the country of the card and phone number on your Claude account, and what you write in chats also show where you are. This tool only controls the network path.
@@ -596,16 +609,18 @@ flowchart LR
 
 | Layer | Technical details |
 |:---:|:---:|
-| Always-on wall | Outbound Block rules for `Claude.exe`, `cowork-svc.exe` and `claude.exe` (Claude Code) on every adapter that is not a VPN, plus a block of Anthropic's ranges (`160.79.104.0/21`, `2607:6bc0::/48`) and the Claude-only DNS servers for **all programs** on those adapters. Always on, whether the guard runs or not |
+| Always-on wall | Outbound Block rules for `Claude.exe`, `cowork-svc.exe` and `claude.exe` (Claude Code) on every adapter that is not a VPN, plus a block of Anthropic's ranges (`160.79.104.0/21`, `2607:6bc0::/48`) and the Claude-only DNS servers for **all programs** on those adapters. Always on, whether the guard runs or not. The files of a new Claude version are found within 5 s, and rules of removed versions are cleaned up. On an update the new rules are added first and the old ones removed after that |
 | Lockdown | At the moment of blocking, a pre-created rule (`ClaudeVpnGuard-FastLock`) is switched on within milliseconds and blocks Claude's addresses on **all** adapters (even the VPN tunnel). Then Block rules for the Claude programs are added on all adapters. All stay on until the exit IP is verified again |
 | Browser lock | A browser talks to the VPN app's proxy (`127.0.0.1`), not to Claude directly, so the firewall alone cannot tell a claude.ai tab apart. While Claude is blocked: 1) Claude's domains are added to the Windows proxy bypass list (`ProxyOverride`), so the browser sends them directly and they hit the firewall wall; a registry watcher puts them back within milliseconds if the VPN app rewrites the list. 2) Browsers' open connections to every local port of the VPN core (e.g. xray) are cut with `SetTcpEntry`, several times in the first 1.5 s. All of it is removed once the IP is verified, and your own settings are left as they were |
 | Safe DNS | Windows NRPT rule: Claude's domains are resolved only through `9.9.9.9` / `149.112.112.112`, which are blocked outside the VPN, so your ISP's DNS never sees Claude's names |
 | Network watch | Windows reports every route, adapter or address change at once (`NotifyRouteChange2`, `NotifyIpInterfaceChange`, `NotifyUnicastIpAddressChange`), and the system proxy is read from the registry every 100 ms. Only when something changed (and once a second to be safe) the full check runs: the proxy and the adapter the route to a Claude server uses (`GetBestInterface`). Any change = blocked at once + re-check |
-| Watchdog | `watchdog.ps1` runs as SYSTEM from Windows start. If the guard does not write its heartbeat (`config\heartbeat`) for 6 s, it puts the Lockdown rules on all adapters. Only the guard opens them again, after verifying the IP |
-| Exit-IP check | Every 1 s while Claude runs, every 10 s otherwise. Two services at once, the other two if they don't answer. While Claude runs, a second opinion every 5 s from Claude's own `cdn-cgi/trace` |
+| Watchdog | `watchdog.ps1` runs as SYSTEM from Windows start. If the guard does not write its heartbeat (`config\heartbeat`) for 6 s, it puts the Lockdown rules on all adapters, adds Claude's sites to the user's proxy bypass list and cuts the connections of browsers and Claude to the VPN app. After 15 s it also closes the Claude programs. Only the guard opens them again, after verifying the IP |
+| Exit-IP check | Every 1 s while Claude runs or is blocked, every 10 s otherwise. An answer counts only for the network it was measured on, so a late answer from the previous network opens nothing. No fresh answer for 20 s = blocked. Two services at once, the other two if they don't answer. While Claude runs, a second opinion every 5 s from Claude's own `cdn-cgi/trace` |
+| Sleep | Every 100 ms the guard looks at how long Windows has slept (`GetTickCount64` minus `QueryUnbiasedInterruptTime`). If that grew by more than 2 s, everything is blocked until the IP is verified again. Sleep time is not counted in the reported numbers |
+| Shared names | `*.mcp.claude.com` is on Google's shared servers, and blocking that address would break other sites. So while Claude is blocked, the name itself is blocked with an NRPT rule |
 | Grace mode | If nothing answers (not even Claude's servers) but the network did not change, nothing gets out: Claude stays open and the first answer decides (right IP = carry on, wrong IP = close at once) |
-| Closing | `Stop-Process` on every Claude process. The time since the last good check and Claude's open connections are written to `guard.log` |
-| Three threads | Main (100 ms watch + closing), exit-IP + firewall, and country / history / full check / shield watchdog. One being slow never slows the others |
+| Closing | All Claude processes are ended at the same time as the firewall lock, not after it. The time since the last good check and Claude's open connections are written to `guard.log` |
+| Four threads | Main (100 ms watch, lock, closing), exit-IP check, firewall, and country / history / full check / new Claude addresses / shield watchdog. One being slow never slows the others |
 | Full check | Claude's servers are asked only after all 4 services saw an allowed IP, so the check itself never shows Claude a wrong IP |
 | Country | From `cdn-cgi/trace` (`loc` field): Claude's own answer first, otherwise Cloudflare's |
 

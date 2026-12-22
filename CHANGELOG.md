@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.3.2
+
+<div dir="rtl">
+
+‏• **خواب لپ‌تاپ:** بعد از هر بار بیدار شدن، Claude مسدوده تا IP از نو تأیید بشه. زمان خواب دیگه توی عددهای گزارش حساب نمیشه (قبلاً چیزهایی مثل «۳۰۶۶۲۱۷ میلی‌ثانیه» می‌دیدی)، و گزارش میگه کامپیوتر چقدر خواب بوده.
+
+‏• **نگهبان مسدود شروع می‌کنه:** قبلاً چند ثانیه‌ی اول روشن شدنش تا اولین چک IP، Claude آزاد بود. حالا تا IP تأیید نشه باز نمیشه. به‌روزرسانی با IP درست، Claude رو نمی‌بنده.
+
+‏• **رفع مشکل:** اگه VPN درست بعد از آزاد شدن دوباره قطع می‌شد، قفل فوری چند ثانیه خاموش می‌موند. حالا قفل فقط دست یه بخشه، و جواب دیررسیده‌ی شبکه‌ی قبلی هم چیزی رو باز نمی‌کنه.
+
+‏• **چک IP رشته‌ی جدا داره:** کارهای کند (فایروال، پیدا کردن آدرس‌ها) دیگه عقبش نمی‌ندازن. اگه خود چک حدود ۲۰ ثانیه جواب نده، Claude مسدود میشه.
+
+‏• **بستن سریع‌تر:** برنامه‌های Claude هم‌زمان با قفل فایروال بسته میشن، نه بعد از اون.
+
+‏• **نگهبانِ نگهبان قوی‌تر شد:** اگه نگهبان از کار بیفته، سایت Claude توی مرورگر هم قطع میشه و بعد از حدود ۱۵ ثانیه برنامه‌های Claude بسته میشن.
+
+‏• **نسخه‌های جدید Claude:** فایل‌های تازه ظرف چند ثانیه قانون فایروال می‌گیرن و قانون نسخه‌های حذف‌شده پاک میشه. آدرس‌های `downloads.claude.ai`، `pivot.claude.ai` و `*.mcp.claude.com` هم اضافه شدن.
+
+‏• **متن درست‌تر:** وقتی VPN خاموش شده، گزارش میگه «VPN قطع شد»، نه «IP خود VPN عوض شد».
+
+</div>
+
+- Sleep: after every wake-up Claude is blocked until the exit IP is verified again. Sleep time is no longer counted in the reported numbers, and the report says how long the PC slept.
+- The guard now starts blocked. Before, Claude was allowed for the first seconds until the first IP check. An update with the right IP does not close Claude (short-lived, admin-only handover note).
+- Fix: a late "unlock" could switch the instant firewall lock off again just after a new block. Only the main thread now controls that lock, and an IP answer counts only for the network it was measured on.
+- The exit-IP check has its own thread; firewall work and address lookups can no longer delay it. No fresh answer for about 20 s = blocked.
+- Claude's programs are closed at the same time as the firewall lock, not after it.
+- Watchdog: if the guard stops, browsers are cut off from Claude too, and after about 15 s the Claude programs are closed.
+- New Claude versions get their firewall rule within seconds; rules of removed versions are cleaned up; new rules are added before old ones are removed. Added `downloads.claude.ai`, `pivot.claude.ai` and `*.mcp.claude.com`.
+- The hourly address lookup asks all names at once and has a second DNS service as a backup.
+- When the VPN was switched off, the report no longer says "the VPN's exit IP changed".
+
 ## 1.3.1
 
 <div dir="rtl">
