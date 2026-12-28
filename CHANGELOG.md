@@ -1,6 +1,38 @@
 # Changelog
 
+## 1.4.0
+
+- Allowed IPs window: "Change allowed IP…" is now "Allowed IPs…", a real list. Add or remove IPs row by row, then save once.
+- Guards against mistakes: an empty list cannot be saved, internal addresses are refused, a current IP in Iran is not added, and removing the IP in use shows a warning first.
+- Fix: while the list was being saved, its file was empty for a moment, and the guard could close Claude for no reason if it read the file right then. The file is now swapped in one go.
+- The report says which IPs were added or removed, and says so when Claude was closed because its IP was removed from the list.
+- The main page and guide are now in English; the full Persian guide is `README.fa.md`.
+
+<div dir="rtl">
+
+‏• **لیست IPهای مجاز:** گزینه‌ی «تغییر IP مجاز…» شد «لیست IPهای مجاز…». هر IP یه ردیف داره؛ از همون پنجره اضافه یا حذفش می‌کنی و آخرش یه بار ذخیره می‌زنی.
+
+‏• **جلوی اشتباه رو می‌گیره:** لیست خالی ذخیره نمیشه، IP داخلی قبول نمیشه، IP فعلیت اگه مال ایران باشه اضافه نمیشه، و قبل از حذف IPای که باهاش وصلی هشدار میده.
+
+‏• **رفع مشکل:** موقع ذخیره، فایل IPها یه لحظه خالی می‌شد و ممکن بود نگهبان همون لحظه Claude رو بی‌دلیل ببنده. حالا فایل یک‌جا عوض میشه.
+
+‏• **گزارش دقیق‌تر:** می‌نویسه کدوم IP اضافه یا حذف شده، و اگه Claude به‌خاطر حذف IP بسته بشه همین رو میگه، نه «IP خود VPN عوض شد».
+
+‏• **راهنما:** صفحه‌ی اصلی پروژه انگلیسی شد. راهنمای کامل فارسی توی فایل `README.fa.md` هست.
+
+</div>
+
 ## 1.3.2
+
+- Sleep: after every wake-up Claude is blocked until the exit IP is verified again. Sleep time is no longer counted in the reported numbers, and the report says how long the PC slept.
+- The guard now starts blocked. Before, Claude was allowed for the first seconds until the first IP check. An update with the right IP does not close Claude (short-lived, admin-only handover note).
+- Fix: a late "unlock" could switch the instant firewall lock off again just after a new block. Only the main thread now controls that lock, and an IP answer counts only for the network it was measured on.
+- The exit-IP check has its own thread; firewall work and address lookups can no longer delay it. No fresh answer for about 20 s = blocked.
+- Claude's programs are closed at the same time as the firewall lock, not after it.
+- Watchdog: if the guard stops, browsers are cut off from Claude too, and after about 15 s the Claude programs are closed.
+- New Claude versions get their firewall rule within seconds; rules of removed versions are cleaned up; new rules are added before old ones are removed. Added `downloads.claude.ai`, `pivot.claude.ai` and `*.mcp.claude.com`.
+- The hourly address lookup asks all names at once and has a second DNS service as a backup.
+- When the VPN was switched off, the report no longer says "the VPN's exit IP changed".
 
 <div dir="rtl">
 
@@ -22,17 +54,9 @@
 
 </div>
 
-- Sleep: after every wake-up Claude is blocked until the exit IP is verified again. Sleep time is no longer counted in the reported numbers, and the report says how long the PC slept.
-- The guard now starts blocked. Before, Claude was allowed for the first seconds until the first IP check. An update with the right IP does not close Claude (short-lived, admin-only handover note).
-- Fix: a late "unlock" could switch the instant firewall lock off again just after a new block. Only the main thread now controls that lock, and an IP answer counts only for the network it was measured on.
-- The exit-IP check has its own thread; firewall work and address lookups can no longer delay it. No fresh answer for about 20 s = blocked.
-- Claude's programs are closed at the same time as the firewall lock, not after it.
-- Watchdog: if the guard stops, browsers are cut off from Claude too, and after about 15 s the Claude programs are closed.
-- New Claude versions get their firewall rule within seconds; rules of removed versions are cleaned up; new rules are added before old ones are removed. Added `downloads.claude.ai`, `pivot.claude.ai` and `*.mcp.claude.com`.
-- The hourly address lookup asks all names at once and has a second DNS service as a backup.
-- When the VPN was switched off, the report no longer says "the VPN's exit IP changed".
-
 ## 1.3.1
+
+- Fix: Chrome could keep claude.ai blocked ("This page is blocked") for up to 15 minutes after the right IP was back. The Chrome/Edge/Brave `URLBlocklist` policy is no longer used: Chrome reads registry policy only every 15 minutes, so it blocked late and unblocked late. The guard removes entries left by 1.3.0 (never the user's own). The instant browser cut-off (proxy bypass + ending browser connections) is unchanged.
 
 <div dir="rtl">
 
@@ -40,9 +64,18 @@
 
 </div>
 
-- Fix: Chrome could keep claude.ai blocked ("This page is blocked") for up to 15 minutes after the right IP was back. The Chrome/Edge/Brave `URLBlocklist` policy is no longer used: Chrome reads registry policy only every 15 minutes, so it blocked late and unblocked late. The guard removes entries left by 1.3.0 (never the user's own). The instant browser cut-off (proxy bypass + ending browser connections) is unchanged.
-
 ## 1.3.0
+
+- Settings (allowed IPs, VPN adapters, learned Claude addresses) moved to the admin-only `config` folder. Changing the IP from the shield asks for UAC.
+- New SYSTEM watchdog: blocks Claude on all adapters if the guard stops answering for 6 s (fail closed).
+- After a guard start, Claude is not allowed until the exit IP has been verified once.
+- Much lower CPU: event-driven network watch (route/interface/address notifications), firewall refresh on change or once a minute.
+- Browser lock while Claude is blocked: Claude's sites are put on the system proxy bypass list (so they hit the firewall), browser connections to the local VPN proxy are reset (an open claude.ai tab is cut at once), and Chrome/Edge/Brave get a URLBlocklist policy. The firewall + browser part runs in the main thread within a fraction of a second, and a registry watcher puts the bypass back within milliseconds if the VPN app rewrites the proxy settings. All removed when the IP is verified again. The lockdown rule now also covers learned Claude addresses.
+- Honest README section on what is and is not guaranteed.
+- Event log: one line when a block starts and one summary line when it ends (duration and what happened meanwhile); in between only a new wrong server IP gets its own line.
+- "Claude (VPN)" shortcut answers at once from the guard's status and says exactly why Claude was not opened.
+- If Claude is opened while blocked and the guard closes it, a notification says why.
+- `guard.ps1 -DryRun` also lists the programs that already have a firewall rule (programs.txt).
 
 <div dir="rtl">
 
@@ -69,17 +102,6 @@
 ‏• **ظاهر:** دکمه‌ی «ذخیره»ی IP علامت اجازه‌ی ویندوز رو داره، «روز بعد/قبل» وقتی روز دیگه‌ای نیست کم‌رنگ میشه، نوار پیشرفت نصب واقعاً پر میشه، عددها توی متن فارسی فارسی‌ان، و «بررسی کامل» نگهبانِ نگهبان و قفل تنظیمات رو هم نشون میده.
 
 </div>
-
-- Settings (allowed IPs, VPN adapters, learned Claude addresses) moved to the admin-only `config` folder. Changing the IP from the shield asks for UAC.
-- New SYSTEM watchdog: blocks Claude on all adapters if the guard stops answering for 6 s (fail closed).
-- After a guard start, Claude is not allowed until the exit IP has been verified once.
-- Much lower CPU: event-driven network watch (route/interface/address notifications), firewall refresh on change or once a minute.
-- Browser lock while Claude is blocked: Claude's sites are put on the system proxy bypass list (so they hit the firewall), browser connections to the local VPN proxy are reset (an open claude.ai tab is cut at once), and Chrome/Edge/Brave get a URLBlocklist policy. The firewall + browser part runs in the main thread within a fraction of a second, and a registry watcher puts the bypass back within milliseconds if the VPN app rewrites the proxy settings. All removed when the IP is verified again. The lockdown rule now also covers learned Claude addresses.
-- Honest README section on what is and is not guaranteed.
-- Event log: one line when a block starts and one summary line when it ends (duration and what happened meanwhile); in between only a new wrong server IP gets its own line.
-- "Claude (VPN)" shortcut answers at once from the guard's status and says exactly why Claude was not opened.
-- If Claude is opened while blocked and the guard closes it, a notification says why.
-- `guard.ps1 -DryRun` also lists the programs that already have a firewall rule (programs.txt).
 
 ## 1.2.2
 - Looks: the IP Save button shows the Windows permission shield, "Previous/Next day" are dimmed when there is no other day, the installer progress bar really fills, Persian text uses Persian digits for counts, and the full check also shows the backup watchdog and the settings lock. Texts no longer claim "every 0.1 s"; the installer intro says what is guaranteed.

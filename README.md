@@ -1,6 +1,4 @@
-<div dir="rtl">
-
-<p align="center"><img src="docs/images/banner-fa.png" alt="Claude VPN Guard" width="100%"></p>
+<p align="center"><img src="docs/images/banner-en.png" alt="Claude VPN Guard" width="100%"></p>
 
 # 🛡️ Claude VPN Guard
 
@@ -9,633 +7,578 @@
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-1.3.2-2563eb" alt="version">
+<img src="https://img.shields.io/badge/version-1.4.0-2563eb" alt="version">
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
 <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE?logo=powershell&logoColor=white" alt="PowerShell 5.1">
 <img src="https://img.shields.io/badge/license-MIT-16a34a" alt="MIT">
 <img src="https://img.shields.io/badge/telemetry-none-475569" alt="no telemetry">
-<img src="https://img.shields.io/badge/language-Farsi%20%2B%20English-f59e0b" alt="Farsi + English">
+<img src="https://img.shields.io/badge/language-English%20%2B%20Farsi-f59e0b" alt="English + Farsi">
 </p>
 
-**[English guide → README.en.md](README.en.md)**
+<p align="center"><b>English</b> · <a href="README.fa.md">فارسی (Persian guide)</a></p>
 
-ابزاری رایگان و متن‌باز برای ویندوز که مطمئن میشه برنامه‌ی **Claude** فقط وقتی کار کنه که از **VPN** و با **IP مجازِ خودت** به اینترنت وصل باشی.
-اگه VPN قطع بشه، یا IP عوض بشه، یا به یه سرور دیگه وصل بشی، جلوی Claude گرفته میشه؛ هم برنامه‌ی Claude و هم سایت claude.ai توی مرورگر. اگه VPN قطع بشه، دیوار فایروال از همون لحظه‌ی اول جلوی Claude رو می‌گیره. اگه برنامه‌ی VPN بدون قطع شدن به یه سرور دیگه بپره، نگهبان معمولاً توی حدود یک ثانیه متوجه میشه (جزئیاتش پایین‌تر، صادقانه نوشته شده).
+A free, open-source Windows tool that makes sure **Claude** only works while you are connected through your **VPN** with **your own allowed IP address**.
+If the VPN drops, the IP changes, or you connect to a different server, Claude is stopped: both the Claude app and claude.ai in your browser. If the VPN drops, the firewall blocks Claude from the very first moment. If the VPN app jumps to another server without dropping, the guard usually notices within about one second (the details are written honestly below).
 
-> ⚠️ این ابزار **غیررسمی** است و هیچ ربطی به شرکت Anthropic (سازنده‌ی Claude) نداره.
+> ⚠️ This is an **unofficial** tool. It is not made by, endorsed by, or connected to Anthropic (the company behind Claude).
 
-### ⚡ شروع سریع (حدود ۳ دقیقه)
+### ⚡ Quick start (about 3 minutes)
 
-۱. فایل `ClaudeVpnGuard-Windows.zip` رو از **[آخرین نسخه](../../releases/latest)** دانلود کن، روش راست‌کلیک کن و **Extract All** رو بزن.
+1. Download `ClaudeVpnGuard-Windows.zip` from the **[latest release](../../releases/latest)**, right-click it and choose **Extract All**.
+2. Connect your VPN to **your usual server**.
+3. Double-click **`Install.bat`** and press **Install**. Done! 🎉
 
-۲. ‏VPN رو به **همون سرور همیشگیت** وصل کن.
+> New to this? Everything is explained step by step with screenshots below. Advanced user? Jump to [section 14](#advanced).
 
-۳. روی **`Install.bat`** دابل‌کلیک کن و دکمه‌ی **«نصب»** رو بزن. تمام! 🎉
-
-> تازه‌کاری؟ نگران نباش. پایین‌تر همه‌چیز قدم به قدم و با عکس توضیح داده شده. حرفه‌ای هستی؟ مستقیم برو سراغ [بخش ۱۴](#advanced).
-
-### ✨ چه چیزهایی داره
+### ✨ Highlights
 
 <div align="center">
 
-| | قابلیت |
+| | Feature |
 |:---:|:---:|
-| 🧱 | **دیوار همیشگی:** Claude بیرون از VPN حتی یه بسته هم نمی‌تونه بفرسته (فایروال خود ویندوز) |
-| ⚡ | **واکنش در کسری از ثانیه:** خود ویندوز هر تغییر شبکه رو همون لحظه خبر میده؛ نگهبان اول راه Claude به اینترنت رو می‌بنده، بعد خودش رو |
-| 🌐 | **مرورگر هم:** وقتی Claude مسدوده، سایت claude.ai توی Chrome، Edge و بقیه‌ی مرورگرها هم قطع میشه، حتی تبی که از قبل باز بوده |
-| 🛟 | **نگهبانِ نگهبان:** اگه خود نگهبان از کار بیفته، حداکثر بعد از ۶ ثانیه Claude همه‌جا بسته میشه |
-| 🎯 | **فقط IP مجاز خودت:** IP خروجی از ۴ سرویس جدا و خود سرورهای Claude چک میشه |
-| 🌍 | **کشوری که Claude می‌بینه:** همون کشوری که واقعاً دیده میشی، نه اسمی که روی سرور نوشته |
-| 🩺 | **بررسی کامل با یه کلیک:** ۱۱ لایه‌ی محافظت با تیک سبز یا ضربدر قرمز |
-| 📊 | **گزارش روزانه و هفتگی:** کِی و چرا Claude بسته شد، با رنگ و آمار |
-| 😌 | **الکی بسته نمیشه:** اگه اینترنت چند لحظه قطع بشه و با همون IP برگرده، Claude باز می‌مونه |
-| 🔒 | **بدون ارسال اطلاعات:** هیچ چیزی از تو جایی فرستاده نمیشه |
-| 🧹 | **حذف کامل:** با یه کلیک همه‌چیز پاک میشه و ویندوز مثل روز اول میشه |
+| 🧱 | **Always-on wall:** outside the VPN, Claude cannot send a single packet (Windows' own firewall) |
+| ⚡ | **Reacts in a fraction of a second:** Windows reports every network change at once; the guard cuts Claude off the network first, then closes it |
+| 🌐 | **Browsers too:** while Claude is blocked, claude.ai is cut off in Chrome, Edge and other browsers as well, even a tab that was already open |
+| 🛟 | **A guard for the guard:** if the guard itself stops, Claude is blocked everywhere within 6 seconds |
+| 🎯 | **Only your allowed IP:** the exit IP is checked with 4 separate services and with Claude's own servers |
+| 🌍 | **The country Claude sees:** the real one, not the label on the VPN server |
+| 🩺 | **One-click full check:** 11 protection layers with green ticks or red crosses |
+| 📊 | **Daily and weekly report:** when and why Claude was closed, with colors and stats |
+| 😌 | **No needless closing:** if the internet drops for a moment and comes back with the same IP, Claude stays open |
+| 🔒 | **No data sent anywhere:** nothing about you leaves your computer |
+| 🧹 | **Clean uninstall:** one click and Windows is exactly as before |
 
 </div>
 
 ---
 
-## فهرست
+## Contents
 
-۱. [این ابزار دقیقاً چیکار می‌کنه؟](#what)
-
-۲. [پیش‌نیازها](#req)
-
-۳. [نصب، قدم به قدم](#install)
-
-۴. [بعد از نصب: سپر کنار ساعت](#tray)
-
-۵. [باز کردن Claude، و اثرش روی کروم و مرورگرها](#open)
-
-۶. [عوض کردن IP مجاز](#ip)
-
-۷. [پنجره‌ی گزارش](#report)
-
-۸. [وقتی اینترنت یا VPN قطع میشه چی میشه؟](#drop)
-
-۹. [به‌روزرسانی به نسخه‌ی جدید](#update)
-
-۱۰. [حذف کامل](#uninstall)
-
-۱۱. [سوال‌های رایج و رفع مشکل](#faq)
-
-۱۲. [حریم خصوصی: این ابزار چه چیزی رو کجا می‌فرسته؟](#privacy)
-
-۱۳. [محدودیت‌ها (صادقانه)](#limits)
-
-۱۴. [برای کاربرهای حرفه‌ای](#advanced)
-
-۱۵. [مجوز و سلب مسئولیت](#license)
+1. [What exactly does it do?](#what)
+2. [Requirements](#req)
+3. [Installation, step by step](#install)
+4. [After installing: the shield next to the clock](#tray)
+5. [Opening Claude, and what it does to Chrome and other browsers](#open)
+6. [The list of allowed IPs](#ip)
+7. [The report window](#report)
+8. [What happens when the internet or VPN drops?](#drop)
+9. [Updating to a new version](#update)
+10. [Uninstalling](#uninstall)
+11. [FAQ and troubleshooting](#faq)
+12. [Privacy: what does this tool send, and where?](#privacy)
+13. [Limitations (honestly)](#limits)
+14. [For advanced users](#advanced)
+15. [License and disclaimer](#license)
 
 ---
 
 <a id="what"></a>
-## ۱. این ابزار دقیقاً چیکار می‌کنه؟
+## 1. What exactly does it do?
 
-فرض کن به Claude فقط از یه سرور مشخص (مثلاً سرور هلندِ VPN خودت) وصل میشی و نمی‌خوای Claude هیچ‌وقت IP واقعیت یا IP یه سرور دیگه رو ببینه. این ابزار مثل یه نگهبان همیشه حواسش هست:
+Say you only use Claude through one specific server (for example your VPN's Netherlands server), and you never want Claude to see your real IP or the IP of another server. This tool is a guard that is always watching:
 
 <div align="center">
 
-| وضعیت | چه اتفاقی می‌افته |
+| Situation | What happens |
 |:---:|:---:|
-| ‏VPN وصله و IP همون IP مجازه | ‏✅ Claude آزاده و عادی کار می‌کنه |
-| ‏VPN قطع شد | ‏⛔ Claude همون لحظه بسته میشه |
-| به یه سرور دیگه وصل شدی (IP عوض شد) | ‏⛔ Claude بسته میشه و تا برنگشتی به سرور درست، باز نمیشه |
-| شبکه عوض شد (مثلاً از Wi-Fi به هات‌اسپات گوشی) | ‏⛔ Claude بسته میشه تا IP دوباره چک بشه |
-| اینترنت چند لحظه قطع شد ولی با همون IP برگشت | ‏✅ Claude **باز می‌مونه** (الکی بسته نمیشه) |
-| سایت claude.ai توی مرورگر | هر وقت Claude مسدوده، این هم همون لحظه قطع میشه (بخش ۵) |
+| VPN connected, IP is the allowed one | ✅ Claude is allowed and works normally |
+| VPN disconnected | ⛔ Claude is closed immediately |
+| Connected to another server (IP changed) | ⛔ Claude is closed and cannot open until you are back on the right server |
+| Network changed (e.g. Wi-Fi → phone hotspot) | ⛔ Claude is closed until the IP is checked again |
+| Internet dropped for a moment, came back with the same IP | ✅ Claude **stays open** (no pointless closing) |
+| claude.ai in your browser | Whenever Claude is blocked, it is cut off at the same moment (section 5) |
 
 </div>
 
-**چطوری این کار رو می‌کنه؟ (به زبان ساده)**
+**How does it work? (in plain words)**
 
-۱. **دیوار فایروال:** همیشه، هر چیزی که بخواد بدون VPN (مستقیم از Wi-Fi یا کابل) به سرورهای Claude بره، توسط فایروال خود ویندوز رد میشه.
-
-۲. ‏**DNS امن:** آدرس سایت‌های Claude فقط از داخل VPN پیدا میشه، نه از اینترنت معمولی.
-
-۳. **نگهبان همیشه بیدار:** خود ویندوز هر تغییر شبکه رو همون لحظه بهش خبر میده. با کوچک‌ترین تغییر، نگهبان اول راه Claude به اینترنت رو می‌بنده، بعد خود Claude رو، و بعد IP رو دوباره چک می‌کنه.
-
-۴. **چک کردن IP:** وقتی Claude بازه، هر یک ثانیه IP خروجی رو (از داخل همون VPN) چک می‌کنه. اگه IP با IP مجاز یکی نباشه، Claude بسته میشه.
-
-۵. **مرورگر:** تا وقتی Claude مسدوده، سایت claude.ai توی مرورگر هم قطع می‌مونه (بخش ۵).
-
-۶. **نگهبانِ نگهبان:** یه برنامه‌ی کوچیک دیگه مراقب خود نگهبانه. اگه نگهبان از کار بیفته، Claude رو همه‌جا (توی مرورگر هم) مسدود می‌کنه تا نگهبان برگرده.
-
-۷. **فقط Claude:** بقیه‌ی برنامه‌ها و سایت‌ها هیچ تغییری نمی‌کنن و عادی کار می‌کنن.
+1. **Firewall wall:** anything that tries to reach Claude's servers *without* the VPN (directly over Wi-Fi or cable) is always blocked by Windows' own firewall.
+2. **Safe DNS:** Claude's web addresses are only looked up through the VPN, never through your normal internet provider.
+3. **Always-awake guard:** Windows tells it about every network change at once. On any change the guard first cuts Claude off the internet, then closes Claude, then checks the IP again.
+4. **IP check:** while Claude is open, the exit IP is checked every second (through the VPN itself). If it is not the allowed IP, Claude is closed.
+5. **Browser:** while Claude is blocked, claude.ai in your browser stays cut off too (section 5).
+6. **A guard for the guard:** a second small program watches the guard. If the guard stops, it blocks Claude everywhere (in the browser too) until the guard is back.
+7. **Only Claude:** every other app and website keeps working normally.
 
 ---
 
 <a id="req"></a>
-## ۲. پیش‌نیازها
+## 2. Requirements
 
 <div align="center">
 
-| چی | توضیح |
+| What | Notes |
 |:---:|:---:|
-| ویندوز ۱۰ یا ۱۱ | نسخه‌ی ۶۴ بیتی |
-| دسترسی ادمین | فقط یه بار، موقع نصب |
-| یه VPN | هر برنامه‌ای که باشه کار می‌کنه: Happ، v2rayN، Hiddify، WireGuard، OpenVPN و... |
-| یه سرور با IP ثابت | ‏IP خروجی سرورت باید همیشه یکی باشه، چون ابزار با همین IP کار می‌کنه |
-| برنامه‌ی Claude Desktop | اگه نداری، از [claude.ai/download](https://claude.ai/download) نصبش کن |
+| Windows 10 or 11 | 64-bit |
+| Administrator rights | Only once, during installation |
+| A VPN | Any VPN app works: Happ, v2rayN, Hiddify, WireGuard, OpenVPN, ... |
+| A server with a fixed IP | Your server's exit IP must stay the same, because the tool works with that IP |
+| Claude Desktop | If you don't have it: [claude.ai/download](https://claude.ai/download) |
 
 </div>
 
-اختیاری: اگه فونت [Vazirmatn](https://github.com/rastikerdar/vazirmatn/releases) رو نصب کنی، منوها و پنجره‌های ابزار قشنگ‌تر دیده میشن. بدون اون هم کاملاً کار می‌کنه.
+Optional: install the [Vazirmatn](https://github.com/rastikerdar/vazirmatn/releases) font and the tool's menus and windows look nicer. It works fine without it.
+
+> ℹ️ The installer, the tool's menus and windows, and this guide are all available in **English and Persian**. You pick the language in the install window and can switch at any time from the shield menu.
 
 ---
 
 <a id="install"></a>
-## ۳. نصب، قدم به قدم
+## 3. Installation, step by step
 
-### قدم ۱: دانلود
+### Step 1: Download
 
-از صفحه‌ی **[Releases](../../releases)** فایل `ClaudeVpnGuard-Windows.zip` رو دانلود کن.
+From the **[Releases](../../releases)** page, download `ClaudeVpnGuard-Windows.zip`.
 
-### قدم ۲: از حالت فشرده درآوردن (خیلی مهم!)
+### Step 2: Extract (very important!)
 
-روی فایل zip **راست‌کلیک** کن و **Extract All...** رو بزن، بعد **Extract**.
+**Right-click** the zip file → **Extract All...** → **Extract**.
 
-> ❗ از داخل خود فایل zip اجرا نکن، حتماً اول Extract کن.
-> بهتره پوشه رو یه جای ساده مثل `Downloads` یا `Desktop` باز کنی.
+> ❗ Do not run anything from inside the zip. Extract it first.
+> A simple location like `Downloads` or `Desktop` is best.
 
-### قدم ۳: وصل کردن VPN
+### Step 3: Connect your VPN
 
-برنامه‌ی VPN رو باز کن و به **همون سروری** وصل شو که می‌خوای Claude فقط با اون کار کنه.
-این کار باعث میشه نصب‌کننده خودش IP درست رو پیدا کنه.
+Open your VPN app and connect to **the server** you want Claude to use. The installer will then detect the right IP by itself.
 
-### قدم ۴: اجرای نصب
+### Step 4: Run the installer
 
-داخل پوشه‌ای که درآوردی، روی **`Install.bat`** دابل‌کلیک کن.
+In the extracted folder, double-click **`Install.bat`**.
 
-ممکنه ویندوز دو تا پیام نشون بده. هر دو عادی‌ان:
+Windows may show two messages. Both are normal:
 
-۱. **پیام آبی «Windows protected your PC»:** چون این فایل از اینترنت دانلود شده و امضای دیجیتال پولی نداره، ویندوز احتیاط می‌کنه. روی **More info** و بعد **Run anyway** بزن.
+1. **Blue "Windows protected your PC" screen:** the file comes from the internet and has no paid digital signature, so Windows is careful. Click **More info** → **Run anyway**.
+2. **"Do you want to allow this app to make changes...?":** this is the administrator permission. Click **Yes**.
 
-۲. **پیام «Do you want to allow this app to make changes...?»:** این اجازه‌ی ادمینه. **Yes** رو بزن.
+### Step 5: The install window
 
-### قدم ۵: پنجره‌ی نصب
+The install window opens. If it is in Persian, press the **English** button at the top. The language you install in is also the language of the shield, its windows and its notifications (you can switch later from the shield menu).
 
-پنجره‌ی نصب باز میشه. بالای پنجره یه دکمه‌ی **English** هست که زبان رو عوض می‌کنه. هر زبانی که موقع نصب انتخاب کنی، سپر کنار ساعت و پنجره‌ها و پیام‌هاش هم به همون زبان میشن (بعداً هم از منوی سپر قابل عوض کردنه).
+<p align="center"><img src="docs/images/installer-1-ip-en.png" alt="Install window"></p>
 
-<p align="center"><img src="docs/images/installer-1-ip-fa.png" alt="پنجره‌ی نصب"></p>
+1. Under **Current status** it should say **A connected VPN was found** and show your current IP.
+2. The **Allowed IP for Claude** box should contain your server's IP. If not, press **Use current IP** or type it.
+3. Click **Install**.
 
-۱. در بخش **«وضعیت الان»** باید نوشته باشه **«یه VPN وصل پیدا شد»** و IP فعلیت رو نشون بده.
+If no VPN is found, it looks like this. Connect the VPN and press **Check again**:
 
-۲. در کادر **«IP مجاز برای Claude»** باید همون IP سرورت نوشته شده باشه. اگه نیست، دکمه‌ی **«همین IP فعلی»** رو بزن، یا خودت تایپش کن.
+<p align="center"><img src="docs/images/installer-1-novpn-en.png" alt="No VPN found"></p>
 
-۳. دکمه‌ی **«نصب»** رو بزن.
+### Step 6: Wait a few seconds
 
-اگه VPN پیدا نشد، این شکلی میشه. VPN رو وصل کن و **«بررسی دوباره»** رو بزن:
+Each finished step gets a green tick:
 
-<p align="center"><img src="docs/images/installer-1-novpn-fa.png" alt="VPN پیدا نشد"></p>
+<p align="center"><img src="docs/images/installer-2-progress-en.png" alt="Installing"></p>
 
-### قدم ۶: صبر کن تا تموم بشه
+### Step 7: Done! 🎉
 
-چند ثانیه طول می‌کشه و هر مرحله که تموم میشه، تیک سبز می‌خوره:
+<p align="center"><img src="docs/images/installer-3-done-en.png" alt="Installation finished"></p>
 
-<p align="center"><img src="docs/images/installer-2-progress-fa.png" alt="در حال نصب"></p>
-
-### قدم ۷: تمومه! 🎉
-
-<p align="center"><img src="docs/images/installer-3-done-fa.png" alt="نصب تموم شد"></p>
-
-از این به بعد:
-- یه **سپر** کنار ساعت ویندوز هست.
-- یه آیکون **«Claude (VPN)»** روی دسکتاپ هست که Claude رو باز می‌کنه.
-- یه آیکون **«Claude VPN Guard»** (سپر آبی) روی دسکتاپ هست که سپر کنار ساعت و گزارش رو باز می‌کنه.
-- با هر بار روشن شدن ویندوز، نگهبان خودش اجرا میشه. لازم نیست کاری بکنی.
+From now on:
+- There is a **shield** next to the Windows clock.
+- There is a **"Claude (VPN)"** icon on your desktop that opens Claude.
+- There is a **"Claude VPN Guard"** icon (blue shield) on your desktop that opens the shield next to the clock and the report.
+- The guard starts by itself every time Windows starts. You don't need to do anything.
 
 ---
 
 <a id="tray"></a>
-## ۴. بعد از نصب: سپر کنار ساعت
+## 4. After installing: the shield next to the clock
 
-کنار ساعت ویندوز (پایین، سمت راست) یه سپر کوچیک هست:
-
-<div align="center">
-
-| سپر | معنی |
-|:---:|:---:|
-| ![سبز](docs/images/icon-ok.png) سبز | ‏Claude آزاده. VPN وصله و IP درسته |
-| ![قرمز](docs/images/icon-blocked.png) قرمز | ‏Claude مسدوده. VPN قطعه یا IP اشتباهه |
-| ![خاکستری](docs/images/icon-off.png) خاکستری | نگهبان کار نمی‌کنه (پایین‌تر، بخش رفع مشکل رو ببین) |
-
-</div>
-
-هر بار که Claude بسته یا آزاد میشه، یه پیام کوچیک کنار ساعت میاد و میگه چرا (مثلاً «VPN وصل نیست»).
-
-> سپر مثل بقیه‌ی برنامه‌ها توی فلش کوچیک **^** کنار ساعته. اگه دوست داری همیشه کنار ساعت دیده بشه، بکشش و بیارش کنار ساعت. اگه به هر دلیلی بسته بشه، نگهبان حداکثر تا یکی دو دقیقه دوباره روشنش می‌کنه. فقط وقتی خودت از منو «بستن آیکون» رو بزنی بسته می‌مونه.
-
-**روی سپر کلیک کن** تا منو باز بشه:
-
-<p align="center"><img src="docs/images/menu-dark-ok.png" alt="منوی سپر"></p>
+Next to the Windows clock (bottom right) there is a small shield:
 
 <div align="center">
 
-| گزینه | کارش |
+| Shield | Meaning |
 |:---:|:---:|
-| باز کردن Claude | اگه IP درست باشه، Claude رو باز می‌کنه |
-| بررسی کامل | همه‌ی لایه‌های محافظت رو همین الان چک می‌کنه و نتیجه رو با تیک سبز یا ضربدر قرمز نشون میده (پایین‌تر ببین) |
-| چک دوباره IP | همین الان IP و کشور رو دوباره چک می‌کنه؛ منو باز می‌مونه و نتیجه‌ی تازه رو نشون میده |
-| تغییر IP مجاز… | ‏IP مجاز رو عوض می‌کنی (بخش ۶) |
-| گزارش | پنجره‌ی گزارش رو باز می‌کنه (بخش ۷) |
-| English | سپر رو انگلیسی می‌کنه (توی منوی انگلیسی همین‌جا نوشته **فارسی** که برگردی) |
-| بستن آیکون | فقط سپر رو می‌بنده. **نگهبان همچنان کار می‌کنه** |
+| ![green](docs/images/icon-ok.png) Green | Claude is allowed. VPN connected, IP correct |
+| ![red](docs/images/icon-blocked.png) Red | Claude is blocked. VPN off or wrong IP |
+| ![gray](docs/images/icon-off.png) Gray | The guard is not responding (see troubleshooting) |
 
 </div>
 
-بالای منو، زیر IP، **کشوری** که Claude تو رو اونجا می‌بینه هم نوشته میشه (مثلاً «کشور: هلند»). این کشور رو از خود سرورهای Claude و Cloudflare می‌پرسه، یعنی دقیقاً همون چیزیه که Claude می‌بینه، نه اسمی که برنامه‌ی VPN روی سرور گذاشته.
+Every time Claude is closed or allowed again, a small notification next to the clock says why (e.g. "VPN is not connected").
 
-### بررسی کامل
+> Like other apps, the shield sits under the small **^** arrow next to the clock. To always see it, drag it next to the clock. If it stops for any reason, the guard starts it again within a minute or two. It stays closed only when you close it from its own menu.
 
-<p align="center"><img src="docs/images/fullcheck-good-dark.png" alt="بررسی کامل"></p>
+**Click the shield** to open the menu:
 
-با یه کلیک، نگهبان همه‌چیز رو از داخل VPN چک می‌کنه (چند ثانیه طول می‌کشه):
+<p align="center"><img src="docs/images/menu-dark-ok-en.png" alt="Shield menu"></p>
 
 <div align="center">
 
-| ردیف | چی رو چک می‌کنه |
+| Menu item | What it does |
 |:---:|:---:|
-| نگهبان | روشنه و کار می‌کنه؟ |
-| VPN | وصله؟ از راه پراکسی یا تونل؟ |
-| ‏IP خود VPN | ۴ سرویس جدا از هم، همه همون IP مجاز رو می‌بینن؟ |
-| ‏IP ای که سرور Claude می‌بینه | خود سرورهای Claude هم همون IP رو می‌بینن؟ |
-| کشور | ‏Claude تو رو کجا می‌بینه؟ |
-| دیوار فایروال | ‏Claude بیرون از VPN واقعاً راهی نداره؟ |
-| نگهبانِ نگهبان | روشنه که اگه نگهبان از کار افتاد، Claude رو ببنده؟ |
-| قفل تنظیمات | ‏IP مجاز فقط با اجازه‌ی مدیر ویندوز عوض میشه؟ |
-| ‏DNS امن | اسم سایت‌های Claude از داخل VPN پرسیده میشه؟ |
-| IPv6 | راه IPv6 نشتی نداره؟ |
-| Claude | الان آزاده یا مسدود؟ |
+| Open Claude | Opens Claude if the IP is correct |
+| Full check | Checks every protection layer right now and shows each one with a green tick or a red cross (see below) |
+| Check IP again | Checks the IP and country right now; the menu stays open and shows the new result |
+| Allowed IPs… | See, add or remove the allowed IPs (section 6) |
+| Report | Opens the report window (section 7) |
+| فارسی (Persian) | Switches the shield to Persian (the Persian menu has **English** here to switch back) |
+| Close icon | Closes only the shield. **The guard keeps working** |
 
 </div>
 
-سبز یعنی درسته، نارنجی یعنی یه نکته، قرمز یعنی مشکل، خاکستری یعنی چک نشد. با **«کپی گزارش»** می‌تونی نتیجه رو برای کسی بفرستی.
+At the top of the menu, under the IP, you also see the **country** Claude sees you in (e.g. "Country: Netherlands"). It is asked from Claude's own servers and Cloudflare, so it is exactly what Claude sees, not the label your VPN app puts on the server.
 
-> 🔒 اگه IP خود VPN اشتباه باشه، از سرورهای Claude **عمداً چیزی پرسیده نمیشه**، تا خود این بررسی هم هیچ‌وقت IP اشتباه رو به Claude نشون نده.
+### Full check
 
-اگه سپر رو بستی و خواستی برگرده: روی آیکون **«Claude VPN Guard»** روی دسکتاپ دابل‌کلیک کن (یا از منوی استارت ← پوشه‌ی **Claude VPN Guard**). اگه سپر باز باشه، همین آیکون پنجره‌ی گزارش رو باز می‌کنه.
+<p align="center"><img src="docs/images/fullcheck-good-dark-en.png" alt="Full check"></p>
+
+One click and the guard checks everything through the VPN (takes a few seconds):
+
+<div align="center">
+
+| Row | What it checks |
+|:---:|:---:|
+| Guard | Running? |
+| VPN | Connected? Through a proxy or a tunnel? |
+| The VPN's own IP | Do 4 separate services all see the allowed IP? |
+| The IP Claude's servers see | Do Claude's own servers see the same IP? |
+| Country | Where does Claude see you? |
+| Firewall wall | Does Claude really have no way out outside the VPN? |
+| Backup watchdog | Running, ready to block Claude if the guard stops? |
+| Settings lock | Can the allowed IP only be changed with Windows admin permission? |
+| Safe DNS | Are Claude's names looked up through the VPN? |
+| IPv6 | No leak through IPv6? |
+| Claude | Allowed or blocked right now? |
+
+</div>
+
+Green = fine, orange = a note, red = a problem, grey = not checked. **Copy report** copies the result.
+
+> 🔒 If the VPN's IP is wrong, Claude's servers are **deliberately not asked**, so even this check never shows a wrong IP to Claude.
+
+To bring the shield back after closing it: double-click the **"Claude VPN Guard"** icon on your desktop (or Start menu → **Claude VPN Guard** folder). If the shield is already running, the same icon opens the report window.
 
 ---
 
 <a id="open"></a>
-## ۵. باز کردن Claude
+## 5. Opening Claude
 
-بهترین راه: آیکون **«Claude (VPN)»** روی دسکتاپ (یا از منوی استارت).
+Best way: the **"Claude (VPN)"** icon on the desktop (or in the Start menu).
 
-این آیکون همون لحظه از نگهبان می‌پرسه که VPN وصله و IP درسته یا نه. اگه درست نبود، Claude رو باز نمی‌کنه و دقیقاً میگه چرا (مثلاً «VPN وصل نیست» یا «VPN به سروری وصله که IP اش با IP مجاز یکی نیست»).
+It asks the guard at once whether the VPN is connected and the IP is correct. If not, it does not open Claude and says exactly why (e.g. "The VPN is not connected" or "The VPN is on a server whose IP is not the allowed one").
 
-> 💡 اگه Claude رو از راه دیگه‌ای هم باز کنی (مثلاً آیکون معمولی خودش)، باز هم امنی. اگه IP درست نباشه، نگهبان همون لحظه می‌بنده‌ش و یه پیام کنار ساعت میگه چرا.
+> 💡 If you open Claude some other way (e.g. its normal icon), you are still protected: if the IP is not correct, the guard closes Claude at once and a notification next to the clock says why.
 
 <a id="browser"></a>
-### روی کروم و مرورگرها چه اثری داره؟
+### What does it do to Chrome and other browsers?
 
-اگه Claude رو توی سایت **claude.ai** هم استفاده می‌کنی، این‌طوری میشه:
+If you also use Claude on the **claude.ai** website:
 
 <div align="center">
 
-| وضعیت | توی مرورگر چی میشه |
+| Situation | What happens in the browser |
 |:---:|:---:|
-| ‏VPN وصله و IP درسته | ‏✅ claude.ai عادی کار می‌کنه |
-| ‏VPN قطع شد، یا IP عوض شد | ‏⛔ claude.ai همون لحظه قطع میشه، **حتی تبی که از قبل باز بوده** |
-| دوباره به سرور درست وصل شدی | ‏✅ قفل خودش برداشته میشه. فقط یه بار صفحه رو تازه کن (F5) |
+| VPN connected, IP correct | ✅ claude.ai works normally |
+| VPN dropped, or the IP changed | ⛔ claude.ai is cut off at that moment, **even a tab that was already open** |
+| Back on the right server | ✅ The lock is removed by itself. Just reload the page once (F5) |
 
 </div>
 
-چند نکته‌ی ساده:
+A few simple notes:
 
-۱. **تب بسته نمیشه، ولی قطع میشه.** صفحه‌ای که قبلاً باز شده روی صفحه می‌مونه، ولی دیگه هیچ چیزی ازش بیرون نمیره. اگه پیامی بنویسی و بفرستی، جواب نمی‌گیره یا خطا میده. این یعنی قفل درست کار کرده.
+1. **The tab is not closed, but it is cut off.** The page you already had stays on screen, but nothing leaves it any more. If you type a message and send it, it gets no answer or shows an error. That means the lock is working.
+2. **Other websites work normally.** Only Claude's sites are cut off. Your browser and other tabs keep working.
+3. **If you reload the page while Claude is blocked,** the browser says the site can't be reached. That is normal and means the lock is working.
+4. **Which browsers?** Every browser that uses Windows' own proxy settings. Chrome, Edge, Brave, Opera, Vivaldi and Firefox all do by default.
 
-۲. **بقیه‌ی سایت‌ها عادی‌ان.** فقط سایت‌های Claude قطع میشن. مرورگر و بقیه‌ی تب‌هات مثل همیشه کار می‌کنن.
-
-۳. **اگه موقع مسدودی صفحه رو تازه کنی،** مرورگر میگه سایت در دسترس نیست (مثلاً «This site can't be reached»). عادیه و یعنی قفل کار می‌کنه.
-
-۴. **کدوم مرورگرها؟** همه‌ی مرورگرهایی که از تنظیمات پراکسی خود ویندوز استفاده می‌کنن. Chrome، Edge، Brave، Opera، Vivaldi و Firefox همه به‌طور پیش‌فرض همین‌طورن.
-
-> ⚠️ اگه توی تنظیمات خود مرورگر، پراکسی رو **دستی** روی برنامه‌ی VPN گذاشته باشی، قفل مرورگر روی اون مرورگر کار نمی‌کنه. تنظیمات پراکسی مرورگر رو روی حالت پیش‌فرض («تنظیمات سیستم») بذار.
+> ⚠️ If you set a proxy **by hand** in the browser's own settings (pointing at the VPN app), the browser lock does not work in that browser. Keep the browser's proxy setting on its default ("use system settings").
 
 ---
 
 <a id="ip"></a>
-## ۶. عوض کردن IP مجاز
+## 6. The list of allowed IPs
 
-مثلاً سرورت عوض شده و IP جدید گرفتی:
+Click the shield → **Allowed IPs…**. Every IP has its own row:
 
-۱. ‏VPN رو به سرور جدید وصل کن.
+<p align="center"><img src="docs/images/dialog-dark-en.png" alt="Allowed IPs window"></p>
 
-۲. روی سپر کنار ساعت کلیک کن و **«تغییر IP مجاز…»** رو بزن.
+- **Add:** type the IP and press **Add**. You can also type several at once, separated by commas.
+- **Remove:** press the trash can on that row.
+- **Save:** nothing changes until you press **Save**. Windows asks once whether to allow it. Press **Yes**. This is for safety: no other program can quietly change the allowed IPs.
 
-۳. دکمه‌ی **«همین IP فعلی»** رو بزن (یا IP رو تایپ کن) و **«ذخیره»** رو بزن.
+### Your server changed and you got a new IP
 
-۴. ویندوز یه بار می‌پرسه اجازه میدی یا نه. **Yes** رو بزن. این برای امنیته: هیچ برنامه‌ی دیگه‌ای نمی‌تونه بی‌صدا IP مجاز رو عوض کنه.
+1. Connect the VPN to the new server.
+2. Open the list and press **Add current IP**. This button is only shown while your current IP is not in the list.
+3. If you no longer use the old server, remove its IP.
+4. Press **Save**. A few seconds later the shield turns green.
 
-<p align="center"><img src="docs/images/dialog-dark.png" alt="پنجره‌ی تغییر IP"></p>
+### Good to know
 
-تمام! چند ثانیه بعد سپر سبز میشه.
-
-### چند تا IP مجاز
-
-اگه چند تا سرور داری و می‌خوای Claude با هر کدوم کار کنه، IPها رو با کاما جدا کن:
-
-<div dir="ltr">
-
-```
-203.0.113.10, 198.51.100.7
-```
-
-</div>
-
-یعنی: هر وقت IP خروجیت **یکی از اینها** بود، Claude آزاده. تو خودت انتخاب می‌کنی به کدوم سرور وصل بشی. ابزار فقط چک می‌کنه IP فعلی توی این لیست باشه.
+- Whenever your exit IP is **one of the IPs in the list**, Claude is allowed. You choose which server to connect to.
+- If you remove the IP you are connected with, Claude is closed after you save. The window warns you first.
+- The list cannot be empty. At least one IP is needed.
+- Internal addresses (like `192.168.0.1`) are not accepted. Your current IP is not added if it is in Iran, so you cannot allow your own real IP by mistake.
 
 ---
 
 <a id="report"></a>
-## ۷. پنجره‌ی گزارش
+## 7. The report window
 
-روی سپر کلیک کن و **«گزارش»** رو بزن (یا روی سپر دابل‌کلیک کن):
+Click the shield → **Report**, or double-click the shield:
 
-<p align="center"><img src="docs/images/log-dark.png" alt="پنجره‌ی گزارش"></p>
-
-<div align="center">
-
-| بخش | توضیح |
-|:---:|:---:|
-| ۷ روز اخیر | خلاصه‌ی یه هفته: از چه کشورهایی وصل بودی، چند IP مختلف داشتی، چند بار IP خود VPN عوض شد و چند بار Claude بسته شد. اگه بیشتر از یه کشور اینجا دیدی، یعنی VPN یه وقتایی به سرور کشور دیگه‌ای وصل شده (Claude اون موقع بسته بوده) |
-| سه عدد بالا | آمار همون روز: چند بار Claude بسته شد، چند بار IP خود VPN عوض شد (یعنی VPN به یه سرور دیگه وصل شد؛ Claude اون موقع بسته یا مسدود بود)، و چند بار اینترنت قطع شد ولی Claude باز موند |
-| روز قبل / روز بعد | گزارش روزهای دیگه رو ببین |
-| لیست | همه‌ی اتفاق‌های اون روز، جدیدترین بالا |
-| کپی | گزارش همون روز رو کپی می‌کنه |
-| ذخیره‌ی این روز | گزارش همون روز رو یه فایل متنی می‌کنه |
-| ؟ راهنما | موس رو روش ببری، معنی رنگ‌ها رو میگه |
-
-</div>
-
-هر بار که Claude مسدود میشه، توی لیست **یه خط موقع شروع** می‌بینی و **یه خط خلاصه موقع آزاد شدن** (چقدر مسدود بود و این وسط چی شد). اگه این وسط VPN به یه سرور اشتباه وصل بشه، اون هم یه خط جدا می‌گیره.
-
-**رنگ‌ها:**
+<p align="center"><img src="docs/images/log-dark-en.png" alt="Report window"></p>
 
 <div align="center">
 
-| رنگ | معنی |
+| Part | Meaning |
 |:---:|:---:|
-| 🟢 سبز | ‏Claude آزاد شد، IP درست بود |
-| 🔴 قرمز | ‏Claude بسته شد (VPN قطع شد یا IP اشتباه بود) |
-| 🟠 نارنجی | ‏Claude مسدود موند (هنوز IP درست نیست) |
-| 🟡 زرد | اینترنت یا VPN قطع شد، ولی Claude باز موند |
-| 🔵 آبی | اطلاع: روشن شدن نگهبان، تغییر IP مجاز و... |
+| Last 7 days | One-week summary: which countries you connected from, how many different IPs, how many times the VPN's own IP changed, and how many times Claude was closed. More than one country here means the VPN sometimes connected to a server in another country (Claude was closed at that time) |
+| Three numbers at the top | That day's stats: times Claude was closed · times the VPN's own IP changed (the VPN connected to another server; Claude was closed or blocked at that time) · times the internet dropped but Claude stayed open |
+| Previous day / Next day | Move between days |
+| The list | Everything that happened that day, newest on top |
+| Copy | Copy that day's report |
+| Save this day | Save that day's report as a text file |
+| ? Help | Hover to see what the colors mean |
 
 </div>
 
-گزارش‌ها تا ۲ مگابایت نگه داشته میشن (معمولاً چند ماه). بعدش قدیمی‌ترها خودکار پاک میشن.
+Each time Claude is blocked, the list shows **one line when it starts** and **one summary line when it ends** (how long it lasted and what happened meanwhile). If the VPN connects to a wrong server in between, that gets its own line too.
+
+**Colors:**
+
+<div align="center">
+
+| Color | Meaning |
+|:---:|:---:|
+| 🟢 Green | Claude allowed, IP was correct |
+| 🔴 Red | Claude closed (VPN dropped or wrong IP) |
+| 🟠 Orange | Claude stays blocked (IP still not correct) |
+| 🟡 Yellow | Internet or VPN dropped, but Claude stayed open |
+| 🔵 Blue | Info: guard started, allowed IP changed, ... |
+
+</div>
+
+Reports are kept up to 2 MB (usually several months); older entries are removed automatically.
 
 ---
 
 <a id="drop"></a>
-## ۸. وقتی اینترنت یا VPN قطع میشه چی میشه؟
+## 8. What happens when the internet or VPN drops?
 
-**اگه اینترنت چند لحظه قطع بشه** (مثلاً گوشیت که هات‌اسپاته زنگ بخوره) **و با همون IP برگرده:**
-‏Claude **باز می‌مونه**. چون وقتی اینترنت کلاً قطعه، هیچ داده‌ای جایی نمیره و خطری نیست. وقتی برگشت، نگهبان اول IP رو چک می‌کنه. اگه درست بود، Claude ادامه میده. اگه عوض شده بود، همون لحظه بسته میشه.
+**If the internet drops for a moment** (e.g. your phone hotspot gets a call) **and comes back with the same IP:**
+Claude **stays open**. While the internet is completely down, no data goes anywhere, so there is no risk. When it comes back, the guard checks the IP first: if it is correct, Claude continues; if it changed, Claude is closed at once.
 
-**اگه خودت VPN رو قطع کنی، یا سرور رو عوض کنی، یا شبکه عوض بشه:**
-‏Claude **بسته میشه**. چرا؟ وقتی VPN دوباره وصل میشه، ممکنه به یه سرور دیگه وصل شده باشه. نگهبان حدود یک ثانیه وقت لازم داره تا IP جدید رو چک کنه. بستن Claude تضمین می‌کنه که توی همین یک ثانیه هم هیچ داده‌ای با IP اشتباه فرستاده نشه.
+**If you disconnect the VPN yourself, switch servers, or the network changes:**
+Claude **is closed**. Why? When the VPN reconnects it may be on a different server, and the guard needs about one second to check the new IP. Closing Claude guarantees that not even in that one second is any data sent from a wrong IP.
 
-> 💡 با IP واقعیت هیچ‌وقت چیزی به Claude نمیره، حتی قبل از بسته شدن. دیوار فایروال همیشه روشنه و هر چیزی که بخواد بدون VPN به Claude بره، رد میشه.
+> 💡 Nothing ever goes to Claude with your real IP, not even before Claude is closed: the firewall wall is always on and blocks anything that tries to reach Claude without the VPN.
 
 <a id="sleep"></a>
-### وقتی درِ لپ‌تاپ رو می‌بندم و میره روی حالت خواب (sleep) چی میشه؟
+### What happens when I close the lid and the laptop goes to sleep?
 
-لازم نیست قبلش چیزی رو ببندی یا خاموش کنی. ولی **Claude معمولاً بسته میشه**، و این عمدیه:
+You do not have to close or turn off anything first. But **Claude is usually closed**, and that is on purpose:
 
-۱. در رو که می‌بندی، ویندوز معمولاً قبل از خواب اتصال VPN رو قطع می‌کنه. نگهبان همون لحظه Claude رو مسدود می‌کنه و می‌بنده.
+1. When you close the lid, Windows usually drops the VPN connection just before it sleeps. The guard blocks and closes Claude at that moment.
+2. During sleep no program runs, so nothing is sent.
+3. When the laptop wakes up, the Wi-Fi, the VPN server or the IP may have changed. So even if everything looks the same as before, the guard first blocks, checks the IP again, and allows Claude only if it is right.
+4. When the shield is green, open Claude again. Your chats are still there, but a task that was running stays unfinished, so let it finish before you close the lid.
 
-۲. توی خواب هیچ برنامه‌ای کار نمی‌کنه، پس چیزی هم فرستاده نمیشه.
+In the report you will see lines like "Claude closed — the PC went to sleep" or "blocked for: 51 min (the PC was asleep for 50 min of it)". Both are normal.
 
-۳. وقتی لپ‌تاپ بیدار میشه، ممکنه Wi-Fi، سرور VPN یا IP عوض شده باشه. برای همین نگهبان حتی اگه همه‌چیز مثل قبل به نظر بیاد، اول مسدود می‌کنه، IP رو از نو چک می‌کنه، و فقط اگه درست بود آزاد می‌کنه.
+### If the VPN's own IP changes, does Claude see the new IP?
 
-۴. سپر که سبز شد، Claude رو دوباره باز کن. گفتگوهات سر جاشونن، ولی کاری که وسط انجام بوده نصفه می‌مونه؛ پس قبل از بستن در، صبر کن کار در حال انجام تموم بشه.
+**No.** This is the most important point of this tool, so read it carefully.
 
-توی گزارش این‌جور خط‌ها رو می‌بینی: «Claude بسته شد — کامپیوتر رفت توی حالت خواب» یا «مدت مسدودی: ۵۱ دقیقه (کامپیوتر ۵۰ دقیقه از این مدت خواب بود)». هر دو عادی‌ان.
+Claude only "sees" an IP when a request from that IP reaches Claude's servers. If no request is sent, Claude's servers have no idea what IP your VPN has right now.
 
-### اگه IP خود VPN عوض بشه، Claude اون IP جدید رو می‌بینه؟
+It's like your phone number changing: until you call someone, they never see your new number.
 
-**نه.** این مهم‌ترین نکته‌ی این ابزاره، پس با دقت بخون.
+When your VPN app connects to a different server, this happens:
 
-برنامه‌ی Claude فقط وقتی یه IP رو «می‌بینه» که از اون IP یه درخواست به سرورهای Claude برسه. اگه هیچ درخواستی نره، سرور Claude اصلاً خبر نداره VPN تو الان چه IPای داره.
+1. First the VPN disconnects. The guard closes Claude at that moment (usually in less than half a second).
+2. Then the VPN connects with the new IP. Claude is already closed.
+3. The guard sees the new IP, and because it is not allowed, Claude cannot open. If Claude tries to start, it is closed before it can even reach the internet.
+4. When you connect to the right server again, Claude is allowed.
 
-مثل اینه که شماره‌ی تلفنت عوض بشه: تا وقتی به کسی زنگ نزنی، اون آدم شماره‌ی جدیدت رو نمی‌بینه.
+So the VPN's own IP changed, but Claude never sent a request from that IP and never saw it.
 
-وقتی برنامه‌ی VPN به یه سرور دیگه وصل میشه، این اتفاق‌ها می‌افته:
+> 💡 When the report says **"the VPN's exit IP changed"**, it means your VPN app connected to another server and the guard closed or blocked Claude because of it. **It does NOT mean Claude connected with that IP.**
 
-۱. اول VPN قطع میشه. نگهبان همون لحظه (معمولاً کمتر از نیم ثانیه) Claude رو می‌بنده.
+> ℹ️ This tool does not choose which server your VPN connects to; that is up to your VPN app and provider. The tool makes sure Claude only talks through the allowed IP. If your VPN's IP changes often, ask your provider for a config whose exit IP is always the same.
 
-۲. بعد VPN با IP جدید وصل میشه. اون موقع Claude از قبل بسته‌ست.
+### In the short moment before Claude is closed, can my real IP leak?
 
-۳. نگهبان IP جدید رو می‌بینه و چون مجاز نیست، نمی‌ذاره Claude باز بشه. اگه Claude بخواد باز بشه، قبل از اینکه بتونه به اینترنت وصل بشه، بسته میشه.
+**No.** Your real IP is not protected by the moment of closing. It is protected by another wall that is **always on**, even while the VPN is connected:
 
-۴. وقتی دوباره به سرور درست وصل بشی، Claude آزاد میشه.
+- Claude Desktop and Claude Code are fully blocked on Wi-Fi, cable and every other normal network adapter. Anything they try to send without the VPN is dropped by Windows itself before it leaves the computer.
+- All Anthropic server addresses are blocked outside the VPN for every program, including the browser.
+- Claude's web addresses can only be looked up through the VPN.
 
-پس IP خود VPN عوض شده، ولی Claude هیچ درخواستی از اون IP نفرستاده و اون رو ندیده.
+So if the VPN drops, every attempt Claude makes to connect hits this wall from the very first millisecond. Closing Claude is an **extra** layer. Connections that were already open were built on the VPN itself and die with it; they cannot continue over Wi-Fi.
 
-> 💡 وقتی توی گزارش می‌بینی «IP خود VPN عوض شد»، یعنی برنامه‌ی VPN به یه سرور دیگه وصل شده و نگهبان برای همین Claude رو بسته یا مسدود نگه داشته. **یعنی Claude با اون IP وصل نشده.**
+### What exactly does this tool guarantee, and what not?
 
-> ℹ️ این ابزار انتخاب نمی‌کنه برنامه‌ی VPN به کدوم سرور وصل بشه. این کار دست برنامه‌ی VPN و سرویس‌دهنده‌ست. کار این ابزار اینه که Claude فقط از راه IP مجاز حرف بزنه. اگه IP خود VPN زیاد عوض میشه، از سرویس‌دهنده‌ات یه کانفیگ بخواه که خروجیش همیشه یه IP ثابت باشه.
+Honestly:
 
-### توی همون لحظه‌ی کوتاهِ قبل از بسته شدن Claude، IP واقعیم نمیره؟
+- **Guaranteed:** while the VPN is down, Claude has no way out over Wi-Fi or cable (the firewall wall, from moment zero).
+- **Guaranteed:** if the guard itself stops, a small watchdog (running as SYSTEM) blocks Claude on all adapters and in the browser after about 6 seconds, and closes the Claude programs if the guard is not back after about 15 seconds. Only the guard opens things again, after verifying the IP.
+- **Guaranteed:** the guard never assumes that all is well. When it starts, or when the PC wakes up from sleep, Claude is blocked until the IP is verified. If the IP check itself hangs for about 20 seconds, Claude is blocked.
+- **Browsers too:** while Claude is blocked, claude.ai is cut off within a fraction of a second in every browser that uses Windows' proxy settings (the default for Chrome, Edge, Brave and others), even a tab that was already open. Plain explanation in [section 5](#browser), technical details in [section 14](#advanced).
+- **Almost instant, but not zero:** if the VPN app jumps to another server **without dropping** (same adapter, same proxy port), Windows sees no change. Only the IP check notices, which runs every 1 s while Claude is open (plus a check with Claude's own servers every 5 s). So in this one case Claude may talk to the new server for about a second. If that matters to you, turn off automatic server switching in your VPN app.
+- **Outside this tool:** the IP is only one signal. Windows time zone and language, the country of the card and phone number on your Claude account, and what you write in chats also show where you are. This tool only controls the network path.
 
-**نه.** جلوی IP واقعیت رو اون لحظه‌ی بسته شدن نمی‌گیره. یه دیوار دیگه جلوشو می‌گیره که **همیشه روشنه**، حتی وقتی VPN وصله:
-
-- برنامه‌ی Claude Desktop و برنامه‌ی Claude Code روی Wi-Fi، کابل و بقیه‌ی کارت‌های شبکه‌ی معمولی کاملاً مسدودن. هر چیزی که بخوان بدون VPN بفرستن، خود ویندوز قبل از خارج شدن از کامپیوتر دورش می‌ریزه.
-- همه‌ی آدرس‌های سرورهای Anthropic هم برای همه‌ی برنامه‌ها (حتی مرورگر) بیرون از VPN مسدودن.
-- آدرس سایت‌های Claude فقط از داخل VPN پیدا میشه.
-
-پس اگه VPN قطع بشه، هر تلاشی که Claude برای وصل شدن بکنه، از همون لحظه‌ی صفر به این دیوار می‌خوره. بسته شدن Claude یه لایه‌ی امنیت **اضافه** است. اتصال‌هایی هم که از قبل باز بودن، روی خود VPN ساخته شده بودن و با قطع شدن VPN قطع میشن. نمی‌تونن روی Wi-Fi ادامه پیدا کنن.
-
-### این ابزار دقیقاً چی رو تضمین می‌کنه و چی رو نه؟
-
-صادقانه:
-
-• **تضمین:** وقتی VPN قطع باشه، Claude روی Wi-Fi و کابل هیچ راهی به بیرون نداره (دیوار فایروال، از لحظه‌ی صفر).
-
-• **تضمین:** اگه خود نگهبان از کار بیفته، برنامه‌ی کوچیک «نگهبانِ نگهبان» (با بالاترین دسترسی ویندوز) بعد از حدود ۶ ثانیه Claude رو روی همه‌ی کارت‌های شبکه و توی مرورگر مسدود می‌کنه، و اگه نگهبان تا حدود ۱۵ ثانیه برنگرده، برنامه‌های Claude رو هم می‌بنده. باز شدنش فقط کار خود نگهبانه، بعد از تأیید دوباره‌ی IP.
-
-• **تضمین:** نگهبان هیچ‌وقت از اول فرض نمی‌کنه همه‌چیز درسته. وقتی روشن میشه یا کامپیوتر از خواب بیدار میشه، Claude مسدوده تا IP تأیید بشه. اگه خود چک IP هم گیر کنه و حدود ۲۰ ثانیه جواب نده، Claude مسدود میشه.
-
-• **مرورگر هم:** وقتی Claude مسدوده، سایت claude.ai توی مرورگرهایی که از تنظیمات پراکسی ویندوز استفاده می‌کنن (حالت پیش‌فرض Chrome، Edge، Brave و بقیه) در کسری از ثانیه قطع میشه، حتی تبی که از قبل باز بوده. توضیح ساده‌ش توی [بخش ۵](#browser) و جزئیات فنی‌ش توی [بخش ۱۴](#advanced) هست.
-
-• **تقریباً لحظه‌ای، ولی نه صفر:** اگه برنامه‌ی VPN **بدون قطع شدن** (همون کارت شبکه، همون پورت پراکسی) به یه سرور دیگه بپره، ویندوز تغییری نمی‌بینه. اینجا فقط چک IP متوجه میشه، که وقتی Claude بازه هر ۱ ثانیه انجام میشه، و هر ۵ ثانیه از خود سرورهای Claude هم پرسیده میشه. یعنی توی این حالت خاص، ممکنه Claude حدود یک ثانیه از سرور جدید حرف بزنه. اگه این برات مهمه، توی برنامه‌ی VPN «عوض کردن خودکار سرور» رو خاموش کن.
-
-• **خارج از کار این ابزار:** ‏IP فقط یکی از نشونه‌هاست. منطقه‌ی زمانی و زبان ویندوز، کشورِ کارت پرداخت و شماره‌ی تلفن حساب Claude، و چیزهایی که خودت توی گفتگو می‌نویسی هم مکانت رو نشون میدن. این ابزار فقط مسیر شبکه رو کنترل می‌کنه.
-
-### رنگ زرد و نارنجی توی گزارش یعنی چی؟
+### What do yellow and orange mean in the report?
 
 <div align="center">
 
-| رنگ | یعنی | ‏Claude چی میشه؟ |
+| Color | Meaning | What happens to Claude |
 |:---:|:---:|:---:|
-| 🟡 زرد | اینترنت یا VPN چند ثانیه **کلاً جواب نداد**، شبکه عوض نشد، و بعد **با همون IP درست** برگشت | باز می‌مونه، چون وقتی اینترنت کلاً قطعه هیچ داده‌ای جایی نمیره. به محض اینکه جواب برگرده، IP چک میشه. اگه عوض شده باشه، Claude همون لحظه بسته میشه |
-| 🟠 نارنجی | ‏Claude مسدوده: یا IP خود VPN با IP مجاز یکی نیست، یا VPN جواب نمیده و Claude اون موقع باز نبود | اجازه‌ی باز شدن نداره. اگه باز کنی، فوراً بسته میشه. وقتی IP درست تأیید بشه، خط سبز میاد و آزاد میشه |
-| 🔴 قرمز | ‏Claude بسته شد، چون VPN قطع شد، شبکه عوض شد یا IP خود VPN عوض شد | بسته میشه تا IP درست دوباره تأیید بشه |
+| 🟡 Yellow | The internet or VPN **did not answer at all** for a few seconds, the network did not change, and it came back **with the same correct IP** | Stays open: while the internet is completely down no data goes anywhere. As soon as an answer comes back the IP is checked; if it changed, Claude is closed at that moment |
+| 🟠 Orange | Claude is blocked: either the VPN's IP is not the allowed one, or the VPN is not answering and Claude was not open at the time | Not allowed to open; if you open it, it is closed at once. When the right IP is confirmed, a green line appears and Claude is allowed |
+| 🔴 Red | Claude was closed because the VPN dropped, the network changed, or the VPN's IP changed | Closed until the right IP is confirmed again |
 
 </div>
 
-> 💡 اگه خط‌های زرد زیادی می‌بینی، یعنی اینترنت یا سرور VPN‌ات ناپایداره (مثلاً هات‌اسپات گوشی). به امنیتت ربطی نداره.
+> 💡 Many yellow lines mean your internet or VPN server is unstable (e.g. a phone hotspot). It has nothing to do with your safety.
 
 ---
+
 <a id="update"></a>
-## ۹. به‌روزرسانی به نسخه‌ی جدید
+## 9. Updating to a new version
 
-۱. نسخه‌ی جدید رو از صفحه‌ی Releases دانلود کن و Extract کن.
+1. Download the new version from Releases and extract it.
+2. Double-click `Install.bat`.
+3. Click **Update**.
 
-۲. روی `Install.bat` دابل‌کلیک کن.
-
-۳. دکمه‌ی **«به‌روزرسانی»** رو بزن.
-
-‏IP مجاز و گزارش‌هات سر جاشون می‌مونن.
+Your allowed IP and reports are kept.
 
 ---
 
 <a id="uninstall"></a>
-## ۱۰. حذف کامل
+## 10. Uninstalling
 
-یکی از این سه راه:
+Any one of these:
 
-۱. منوی استارت ← پوشه‌ی **Claude VPN Guard** ← **Uninstall Claude VPN Guard**
+1. Start menu → **Claude VPN Guard** folder → **Uninstall Claude VPN Guard**
+2. Windows Settings → **Apps** → **Installed apps** → **Claude VPN Guard** → **Uninstall**
+3. Double-click **`Uninstall.bat`** (in the downloaded folder)
 
-۲. تنظیمات ویندوز ← **Apps** ← **Installed apps** ← **Claude VPN Guard** ← **Uninstall**
-
-۳. روی فایل **`Uninstall.bat`** (توی همون پوشه‌ی دانلودی) دابل‌کلیک کن
-
-یه سوال می‌پرسه که مطمئنی؟ **Yes** رو بزن. همه‌چیز کامل پاک میشه: نگهبان، سپر، قانون‌های فایروال، DNS، میان‌برها، تنظیمات و گزارش‌ها. ویندوزت دقیقاً مثل قبل میشه.
+It asks if you are sure; click **Yes**. Everything is removed: the guard, the shield, the firewall rules, DNS rule, shortcuts, settings and reports. Windows is exactly as before.
 
 ---
 
 <a id="faq"></a>
-## ۱۱. سوال‌های رایج و رفع مشکل
+## 11. FAQ and troubleshooting
 
 <details>
-<summary><b>Claude باز نمیشه و میگه «VPN وصل نیست یا IP درست نیست»</b></summary>
+<summary><b>Claude does not open: "the VPN is not connected, or your IP is not the allowed one"</b></summary>
 
-۱. مطمئن شو VPN وصله و به سرور درست وصل شدی.
-
-۲. روی سپر کلیک کن و **«چک دوباره IP»** رو بزن.
-
-۳. اگه سرورت IP جدید گرفته، از **«تغییر IP مجاز…»** IP جدید رو ذخیره کن.
+1. Make sure the VPN is connected to the right server.
+2. Click the shield → **Check IP again**.
+3. If your server got a new IP, save it with **Allowed IPs…**.
 
 </details>
 
 <details>
-<summary><b>سپر خاکستریه</b></summary>
+<summary><b>The shield is gray</b></summary>
 
-یعنی نگهبان جواب نمیده. یه بار ویندوز رو ری‌استارت کن. اگه درست نشد، دوباره `Install.bat` رو اجرا کن و **«به‌روزرسانی»** رو بزن.
-
-</details>
-
-<details>
-<summary><b>سپر رو کنار ساعت نمی‌بینم</b></summary>
-
-روی فلش **^** کنار ساعت بزن. اگه اونجا هم نبود، روی آیکون **«Claude VPN Guard»** روی دسکتاپ دابل‌کلیک کن.
+The guard is not responding. Restart Windows once. If that doesn't help, run `Install.bat` again and click **Update**.
 
 </details>
 
 <details>
-<summary><b>Claude مدام بسته میشه</b></summary>
+<summary><b>I can't see the shield next to the clock</b></summary>
 
-پنجره‌ی گزارش رو باز کن و دلیلش رو ببین:
-- ‏**«IP خود VPN عوض شد»:** برنامه‌ی VPN به یه سرور دیگه وصل شده و Claude برای همین بسته یا مسدود شده. سرور درست رو انتخاب کن، یا اگه می‌خوای این سرور هم مجاز باشه، IPش رو اضافه کن.
-- ‏**«VPN قطع شد» / «شبکه یا سرور VPN عوض شد»:** اتصال VPN یا اینترنتت پایدار نیست.
+Click the **^** arrow next to the clock. If it isn't there either, double-click the **"Claude VPN Guard"** icon on your desktop.
 
 </details>
 
 <details>
-<summary><b>نصب‌کننده میگه «هیچ VPN وصلی پیدا نشد»، ولی VPN وصله</b></summary>
+<summary><b>Claude keeps getting closed</b></summary>
 
-بعضی VPNها اسم کارت شبکه‌شون ناشناخته‌ست. می‌تونی همون موقع IP رو دستی بنویسی و نصب رو ادامه بدی. بعد از نصب، اگه سپر قرمز موند، اسم کارت شبکه‌ی VPN رو پیدا کن (PowerShell: `Get-NetAdapter`) و توی یه خط، داخل فایل `C:\ProgramData\ClaudeVpnGuard\config\tunnel-adapters.txt` بنویس (این پوشه فقط با دسترسی ادمین قابل تغییره؛ Notepad رو با «Run as administrator» باز کن).
-
-</details>
-
-<details>
-<summary><b>آنتی‌ویروس به فایل‌ها شک کرده</b></summary>
-
-این ابزار برنامه‌ها رو می‌بنده و قانون فایروال می‌سازه. برای همین بعضی آنتی‌ویروس‌ها حساس میشن. همه‌ی کدها باز و قابل خوندنه (پوشه‌ی `app`). اگه مطمئنی فایل رو از صفحه‌ی اصلی پروژه دانلود کردی، می‌تونی اجازه بدی.
+Open the report window and look at the reason:
+- **"the VPN's exit IP changed"**: your VPN app connected to another server, so Claude was closed or blocked. Pick the right server, or add that server's IP if it should be allowed too.
+- **"the VPN dropped"** / **"the network or VPN server changed"**: your VPN or internet connection is unstable.
 
 </details>
 
 <details>
-<summary><b>فقط سایت claude.ai توی مرورگر کار نمی‌کنه</b></summary>
+<summary><b>The installer says "No connected VPN was found", but my VPN is connected</b></summary>
 
-اول به سپر کنار ساعت نگاه کن. اگه قرمزه، یعنی Claude مسدوده و سایت هم عمداً بسته‌ست (بخش ۵). VPN رو به سرور درست وصل کن.
-
-اگه سپر سبزه ولی سایت باز نمیشه، یه بار صفحه رو تازه کن (F5). اگه باز هم نشد، مرورگر رو کامل ببند و دوباره باز کن.
+Some VPNs use a network adapter name the tool doesn't recognise. You can type the IP manually and continue. After installing, if the shield stays red, find your VPN adapter's name (PowerShell: `Get-NetAdapter`) and write it on one line in `C:\ProgramData\ClaudeVpnGuard\config\tunnel-adapters.txt` (this folder is admin-only: open Notepad with "Run as administrator").
 
 </details>
 
 <details>
-<summary><b>تب claude.ai بعد از قطع VPN هنوز روی صفحه‌ست. یعنی Claude IP من رو دید؟</b></summary>
+<summary><b>My antivirus is suspicious of the files</b></summary>
 
-نه. اون فقط صفحه‌ایه که از قبل بار شده بود. از لحظه‌ای که Claude مسدود میشه، هیچ چیزی از اون تب بیرون نمیره. اگه چیزی بفرستی، جواب نمی‌گیره یا خطا میده. وقتی دوباره به سرور درست وصل شدی، صفحه رو تازه کن.
+The tool closes programs and creates firewall rules, which makes some antivirus programs nervous. All the code is open and readable (the `app` folder). If you downloaded it from the project's own page, you can allow it.
 
 </details>
 
 <details>
-<summary><b>با اینکه IP درسته، کروم میگه «This page is blocked» یا «توسط سازمان مدیریت میشه»</b></summary>
+<summary><b>Only claude.ai in the browser doesn't work</b></summary>
 
-این مال نسخه‌ی 1.3.0 بود. اون نسخه یه قفل اضافه هم روی کروم می‌ذاشت که کروم فقط هر ۱۵ دقیقه یه بار می‌خوندش، برای همین گاهی بعد از درست شدن IP هم تا ۱۵ دقیقه بسته می‌موند. از نسخه‌ی 1.3.1 این قفل حذف شده و نگهبان خودش پاکش می‌کنه.
+First look at the shield next to the clock. If it is red, Claude is blocked and the site is closed on purpose (section 5). Connect the VPN to the right server.
 
-اگه هنوز این صفحه رو دیدی: توی نوار آدرس کروم بنویس `chrome://policy` و دکمه‌ی **Reload policies** رو بزن، یا یه بار کروم رو کامل ببند و باز کن.
+If the shield is green but the site won't load, reload the page once (F5). If that does not help, fully close the browser and open it again.
+
+</details>
+
+<details>
+<summary><b>The claude.ai tab is still on screen after the VPN dropped. Did Claude see my IP?</b></summary>
+
+No. That is just the page that was already loaded. From the moment Claude is blocked, nothing leaves that tab. If you send something, it gets no answer or shows an error. Once you are back on the right server, reload the page.
+
+</details>
+
+<details>
+<summary><b>The IP is right, but Chrome says "This page is blocked" or "Managed by your organization"</b></summary>
+
+That came from version 1.3.0. It also set an extra Chrome lock that Chrome only reads every 15 minutes, so claude.ai could stay blocked for up to 15 minutes after the IP was right again. Version 1.3.1 no longer uses it, and the guard removes it.
+
+If you still see that page: type `chrome://policy` in Chrome's address bar and press **Reload policies**, or close Chrome completely once and open it again.
 </details>
 
 ---
 
 <a id="privacy"></a>
-## ۱۲. حریم خصوصی: این ابزار چه چیزی رو کجا می‌فرسته؟
+## 12. Privacy: what does this tool send, and where?
 
-این ابزار **هیچ اطلاعاتی از تو جمع نمی‌کنه و برای کسی نمی‌فرسته**. تنها کاری که با اینترنت می‌کنه اینه که برای فهمیدن IP خروجی، از داخل VPN از این سرویس‌ها می‌پرسه «IP من چیه؟»:
-
-<div dir="ltr">
+This tool **does not collect or send any of your data to anyone**. The only thing it does on the internet is ask these services "what is my IP?", through the VPN, to learn the exit IP:
 
 `api.ipify.org` · `checkip.amazonaws.com` · `ipv4.icanhazip.com` · `v4.ident.me` · `claude.ai/cdn-cgi/trace` · `api.anthropic.com/cdn-cgi/trace` · `www.cloudflare.com/cdn-cgi/trace` · `1.1.1.1/cdn-cgi/trace`
 
-</div>
-
-دو تای آخر (Cloudflare) فقط برای فهمیدن **کشور** IP هستن. همه‌ی تنظیمات و گزارش‌ها فقط روی کامپیوتر خودت، توی پوشه‌ی `C:\ProgramData\ClaudeVpnGuard` می‌مونن.
+The last two (Cloudflare) are used only to learn the IP's **country**. All settings and reports stay on your own computer, in `C:\ProgramData\ClaudeVpnGuard`.
 
 ---
 
 <a id="limits"></a>
-## ۱۳. محدودیت‌ها (صادقانه)
+## 13. Limitations (honestly)
 
-- **هیچ ابزاری صددرصد نیست.** این ابزار خیلی سخت‌گیره، ولی اگه صاحب سرور VPN پشت همون کانفیگ، بی‌صدا سرور رو عوض کنه، حداکثر حدود یک ثانیه طول می‌کشه تا نگهبان بفهمه و Claude رو ببنده.
-- ‏**IP ثابت لازمه.** اگه IP خروجی سرورت مدام عوض بشه، Claude مدام مسدود میشه.
-- **فقط ویندوز.**
-- **تب مرورگر بسته نمیشه، فقط قطع میشه.** صفحه‌ی قبلی روی صفحه می‌مونه، ولی چیزی ازش بیرون نمیره.
-- **پراکسی دستی توی مرورگر.** اگه توی تنظیمات خود مرورگر، پراکسی رو دستی روی برنامه‌ی VPN گذاشته باشی، قفل مرورگر روی اون کار نمی‌کنه (حالت پیش‌فرض مشکلی نداره).
+- **No tool is 100%.** This one is very strict, but if the VPN provider silently switches the server behind the same config, it can take up to about one second for the guard to notice and close Claude.
+- **A fixed IP is required.** If your server's exit IP keeps changing, Claude will keep getting blocked.
+- **Windows only.**
+- **A browser tab is cut off, not closed.** The page you had stays on screen, but nothing leaves it.
+- **A proxy set by hand in the browser.** If you set the browser's own proxy by hand to the VPN app, the browser lock does not work there (the default setting is fine).
 
 ---
 
 <a id="advanced"></a>
-## ۱۴. برای کاربرهای حرفه‌ای
+## 14. For advanced users
 
-**مسیرها:**
+**Locations:**
 
 <div align="center">
 
-| چی | کجا |
+| What | Where |
 |:---:|:---:|
-| فایل‌های برنامه (فقط ادمین می‌تونه تغییرشون بده) | `C:\Program Files\ClaudeVpnGuard` |
-| تنظیمات و گزارش‌ها | `C:\ProgramData\ClaudeVpnGuard` |
-| ‏IP مجاز (فقط ادمین) | `C:\ProgramData\ClaudeVpnGuard\config\allowed-exit-ips.txt` |
-| گزارش ساده | `C:\ProgramData\ClaudeVpnGuard\events.log` |
-| گزارش فنی (با میلی‌ثانیه) | `C:\ProgramData\ClaudeVpnGuard\guard.log` |
-| تاریخچه‌ی IP و کشور | `C:\ProgramData\ClaudeVpnGuard\ip-history.log` |
-| نتیجه‌ی آخرین بررسی کامل | `C:\ProgramData\ClaudeVpnGuard\fullcheck.json` |
-| کارهای زمان‌بندی‌شده | ‏`ClaudeVpnGuard` (نگهبان، با دسترسی ادمین)، `ClaudeVpnGuardWatchdog` (نگهبانِ نگهبان، SYSTEM)، `ClaudeVpnGuardTray` (سپر) |
+| Program files (only admins can change them) | `C:\Program Files\ClaudeVpnGuard` |
+| Settings and reports | `C:\ProgramData\ClaudeVpnGuard` |
+| Allowed IP(s) (admin-only) | `C:\ProgramData\ClaudeVpnGuard\config\allowed-exit-ips.txt` |
+| Simple report | `C:\ProgramData\ClaudeVpnGuard\events.log` |
+| Technical log (milliseconds) | `C:\ProgramData\ClaudeVpnGuard\guard.log` |
+| IP and country history | `C:\ProgramData\ClaudeVpnGuard\ip-history.log` |
+| Last full check result | `C:\ProgramData\ClaudeVpnGuard\fullcheck.json` |
+| Scheduled tasks | `ClaudeVpnGuard` (the guard, elevated), `ClaudeVpnGuardWatchdog` (backup watchdog, SYSTEM), `ClaudeVpnGuardTray` (the shield) |
 
 </div>
 
-**دستورها** (توی PowerShell):
-
-<div dir="ltr">
+**Commands** (PowerShell):
 
 ```powershell
 $g = "$env:ProgramFiles\ClaudeVpnGuard\guard.ps1"
@@ -646,21 +589,13 @@ $g = "$env:ProgramFiles\ClaudeVpnGuard\guard.ps1"
 & $g -AllowCurrentIP              # add the current exit IP to the allowed list
 ```
 
-</div>
-
-**نصب بدون پنجره** (PowerShell ادمین، داخل پوشه‌ی `app`):
-
-<div dir="ltr">
+**Install without the window** (admin PowerShell, inside the `app` folder):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1 -AllowedIP 203.0.113.10
 ```
 
-</div>
-
-### معماری و جزئیات فنی
-
-<div dir="ltr">
+### Architecture and technical details
 
 ```mermaid
 flowchart LR
@@ -672,58 +607,52 @@ flowchart LR
     G -.->|"wrong IP / any change"| K["kill Claude + Lockdown rule"]
 ```
 
+<div align="center">
+
+| Layer | Technical details |
+|:---:|:---:|
+| Always-on wall | Outbound Block rules for `Claude.exe`, `cowork-svc.exe` and `claude.exe` (Claude Code) on every adapter that is not a VPN, plus a block of Anthropic's ranges (`160.79.104.0/21`, `2607:6bc0::/48`) and the Claude-only DNS servers for **all programs** on those adapters. Always on, whether the guard runs or not. The files of a new Claude version are found within 5 s, and rules of removed versions are cleaned up. On an update the new rules are added first and the old ones removed after that |
+| Lockdown | At the moment of blocking, a pre-created rule (`ClaudeVpnGuard-FastLock`) is switched on within milliseconds and blocks Claude's addresses on **all** adapters (even the VPN tunnel). Then Block rules for the Claude programs are added on all adapters. All stay on until the exit IP is verified again |
+| Browser lock | A browser talks to the VPN app's proxy (`127.0.0.1`), not to Claude directly, so the firewall alone cannot tell a claude.ai tab apart. While Claude is blocked: 1) Claude's domains are added to the Windows proxy bypass list (`ProxyOverride`), so the browser sends them directly and they hit the firewall wall; a registry watcher puts them back within milliseconds if the VPN app rewrites the list. 2) Browsers' open connections to every local port of the VPN core (e.g. xray) are cut with `SetTcpEntry`, several times in the first 1.5 s. All of it is removed once the IP is verified, and your own settings are left as they were |
+| Safe DNS | Windows NRPT rule: Claude's domains are resolved only through `9.9.9.9` / `149.112.112.112`, which are blocked outside the VPN, so your ISP's DNS never sees Claude's names |
+| Network watch | Windows reports every route, adapter or address change at once (`NotifyRouteChange2`, `NotifyIpInterfaceChange`, `NotifyUnicastIpAddressChange`), and the system proxy is read from the registry every 100 ms. Only when something changed (and once a second to be safe) the full check runs: the proxy and the adapter the route to a Claude server uses (`GetBestInterface`). Any change = blocked at once + re-check |
+| Watchdog | `watchdog.ps1` runs as SYSTEM from Windows start. If the guard does not write its heartbeat (`config\heartbeat`) for 6 s, it puts the Lockdown rules on all adapters, adds Claude's sites to the user's proxy bypass list and cuts the connections of browsers and Claude to the VPN app. After 15 s it also closes the Claude programs. Only the guard opens them again, after verifying the IP |
+| Exit-IP check | Every 1 s while Claude runs or is blocked, every 10 s otherwise. An answer counts only for the network it was measured on, so a late answer from the previous network opens nothing. No fresh answer for 20 s = blocked. Two services at once, the other two if they don't answer. While Claude runs, a second opinion every 5 s from Claude's own `cdn-cgi/trace` |
+| Sleep | Every 100 ms the guard looks at how long Windows has slept (`GetTickCount64` minus `QueryUnbiasedInterruptTime`). If that grew by more than 2 s, everything is blocked until the IP is verified again. Sleep time is not counted in the reported numbers |
+| Shared names | `*.mcp.claude.com` is on Google's shared servers, and blocking that address would break other sites. So while Claude is blocked, the name itself is blocked with an NRPT rule |
+| Grace mode | If nothing answers (not even Claude's servers) but the network did not change, nothing gets out: Claude stays open and the first answer decides (right IP = carry on, wrong IP = close at once) |
+| Closing | All Claude processes are ended at the same time as the firewall lock, not after it. The time since the last good check and Claude's open connections are written to `guard.log` |
+| Four threads | Main (100 ms watch, lock, closing), exit-IP check, firewall, and country / history / full check / new Claude addresses / shield watchdog. One being slow never slows the others |
+| Full check | Claude's servers are asked only after all 4 services saw an allowed IP, so the check itself never shows Claude a wrong IP |
+| Country | From `cdn-cgi/trace` (`loc` field): Claude's own answer first, otherwise Cloudflare's |
+
 </div>
+
+**Privileges and security:** the guard runs elevated, the shield runs as a normal user. Program files live in `Program Files` (admin-only). The settings that decide what is allowed (allowed IP, VPN adapters, Claude addresses) live in `ProgramData\ClaudeVpnGuard\config`, which only admins can change. That is why changing the IP from the shield asks Windows for permission (UAC) once: no other program can quietly allow its own IP. The rest of the folder (reports and the shield's flags) stays writable for the shield.
+
+**Files in the `app` folder:**
 
 <div align="center">
 
-| لایه | جزئیات فنی |
+| File | Purpose |
 |:---:|:---:|
-| دیوار همیشگی | قانون Outbound Block برای `Claude.exe`، `cowork-svc.exe` و `claude.exe` (Claude Code) روی همه‌ی کارت‌های شبکه‌ای که VPN نیستن، به‌علاوه‌ی بلاک بازه‌های Anthropic (`160.79.104.0/21`، `2607:6bc0::/48`) و سرورهای DNS مخصوص Claude برای **همه‌ی برنامه‌ها** روی همون کارت‌ها. همیشه روشنه، چه نگهبان در حال اجرا باشه چه نه. فایل‌های نسخه‌ی جدید Claude هر ۵ ثانیه پیدا میشن و قانون نسخه‌های حذف‌شده پاک میشه. موقع به‌روز شدن، اول قانون‌های جدید ساخته میشن و بعد قدیمی‌ها پاک میشن |
-| Lockdown | لحظه‌ی مسدود شدن، اول یه قانون از قبل ساخته‌شده (`ClaudeVpnGuard-FastLock`) ظرف چند میلی‌ثانیه روشن میشه و آدرس‌های Claude رو روی **همه‌ی** کارت‌ها (حتی تونل VPN) می‌بنده. بعد قانون‌های Block برای برنامه‌های Claude روی همه‌ی کارت‌ها اضافه میشن. همه تا تأیید دوباره‌ی IP روشن می‌مونن |
-| قفل مرورگر | مرورگر با پراکسی برنامه‌ی VPN (`127.0.0.1`) حرف می‌زنه، نه مستقیم با Claude، پس فایروال به‌تنهایی تب claude.ai رو نمی‌شناسه. تا وقتی Claude مسدوده: ۱) دامنه‌های Claude به لیست بای‌پس پراکسی ویندوز (`ProxyOverride`) اضافه میشن تا مرورگر اون‌ها رو مستقیم بفرسته و به دیوار فایروال بخورن؛ یه ناظر رجیستری اگه برنامه‌ی VPN این لیست رو بازنویسی کنه، ظرف چند میلی‌ثانیه برش می‌گردونه. ۲) اتصال‌های باز مرورگرها به همه‌ی پورت‌های محلی هسته‌ی VPN (مثل xray) با `SetTcpEntry` قطع میشن، چند بار در ۱٫۵ ثانیه‌ی اول. همه‌ی این‌ها بعد از تأیید IP برداشته میشن و تنظیمات خودت دست نمی‌خوره |
-| ‏DNS امن | قانون NRPT ویندوز: دامنه‌های Claude فقط از `9.9.9.9` و `149.112.112.112` پرسیده میشن، و این سرورها بیرون از VPN بلاکن. پس DNS اینترنت ایران هیچ‌وقت اسم Claude رو نمی‌بینه |
-| پایش شبکه | خود ویندوز هر تغییر مسیر، کارت شبکه یا آدرس رو فوراً خبر میده (`NotifyRouteChange2`، `NotifyIpInterfaceChange`، `NotifyUnicastIpAddressChange`) و پراکسی سیستم هر ۱۰۰ میلی‌ثانیه از رجیستری خونده میشه. فقط وقتی چیزی عوض شده (و برای اطمینان هر ۱ ثانیه)، بررسی کامل انجام میشه: پراکسی و کارت شبکه‌ای که مسیر سرور Claude ازش رد میشه (`GetBestInterface`). هر تغییری یعنی مسدود شدن فوری و چک دوباره |
-| نگهبانِ نگهبان | ‏`watchdog.ps1` با دسترسی SYSTEM از لحظه‌ی روشن شدن ویندوز. اگه نگهبان ۶ ثانیه علامت زنده بودن (`config\heartbeat`) ننویسه، قانون‌های Lockdown رو روی همه‌ی کارت‌ها می‌ذاره، سایت‌های Claude رو به لیست بای‌پس پراکسی کاربر اضافه می‌کنه و اتصال مرورگرها و Claude به برنامه‌ی VPN رو قطع می‌کنه. بعد از ۱۵ ثانیه برنامه‌های Claude رو هم می‌بنده. باز کردنش فقط کار خود نگهبانه، بعد از تأیید IP |
-| چک IP | وقتی Claude بازه یا مسدوده هر ۱ ثانیه، وگرنه هر ۱۰ ثانیه. هر جواب فقط برای همون شبکه‌ای حساب میشه که روش گرفته شده؛ جواب دیررسیده‌ی شبکه‌ی قبلی چیزی رو باز نمی‌کنه. اگه ۲۰ ثانیه جواب تازه‌ای نیاد، مسدود میشه. دو سرویس هم‌زمان پرسیده میشن، اگه جواب ندادن دو تای دیگه. وقتی Claude بازه، هر ۵ ثانیه نظر دوم هم از `cdn-cgi/trace` خود سرورهای Claude گرفته میشه |
-| خواب کامپیوتر | هر ۱۰۰ میلی‌ثانیه، زمان خواب ویندوز (`GetTickCount64` منهای `QueryUnbiasedInterruptTime`) نگاه میشه. اگه بیشتر از ۲ ثانیه زیاد شده باشه، همه‌چیز مسدود میشه تا IP از نو تأیید بشه. زمان خواب توی عددهای گزارش حساب نمیشه |
-| اسم‌های مشترک | ‏`*.mcp.claude.com` روی سرورهای مشترک Google هست و بستن آدرسش سایت‌های دیگه رو خراب می‌کنه. برای همین موقع مسدودی، خود اسم با NRPT بسته میشه |
-| حالت مهلت | اگه هیچ سرویسی (حتی سرور Claude) جواب نده ولی شبکه عوض نشده باشه، یعنی هیچ چیزی بیرون نمیره؛ Claude باز می‌مونه و اولین جواب تصمیم می‌گیره: IP درست ← ادامه، IP اشتباه ← بستن فوری |
-| بستن | همه‌ی پردازش‌های Claude هم‌زمان با قفل فایروال بسته میشن، نه بعد از اون. فاصله‌ی زمانی آخرین چک سالم تا بستن، و اتصال‌های باز Claude، توی `guard.log` ثبت میشه |
-| چهار رشته‌ی جدا | رشته‌ی اصلی (پایش ۱۰۰ms، قفل و بستن)، رشته‌ی چک IP، رشته‌ی فایروال، و رشته‌ی کشور، تاریخچه، بررسی کامل، پیدا کردن آدرس‌های تازه و برگردوندن سپر. کندی یکی، بقیه رو کند نمی‌کنه |
-| بررسی کامل | سرورهای Claude فقط وقتی پرسیده میشن که هر ۴ سرویس IP مجاز رو دیده باشن، تا خود بررسی هیچ‌وقت IP اشتباه رو به Claude نشون نده |
-| کشور | از `cdn-cgi/trace` (فیلد `loc`)؛ اول جواب خود سرورهای Claude، وگرنه Cloudflare |
-
-</div>
-
-**دسترسی‌ها و امنیت:**
-
-نگهبان با دسترسی ادمین و برنامه‌ی سپر با دسترسی عادی اجرا میشه. فایل‌های برنامه توی `Program Files` هستن و فقط ادمین می‌تونه عوضشون کنه. تنظیماتی که تعیین می‌کنن چی مجازه (IP مجاز، کارت‌های VPN، آدرس‌های Claude) توی `ProgramData\ClaudeVpnGuard\config` هستن و فقط ادمین می‌تونه عوضشون کنه. برای همین وقتی از منوی سپر IP رو عوض می‌کنی، ویندوز یه بار اجازه (UAC) می‌خواد. هیچ برنامه‌ی دیگه‌ای نمی‌تونه یواشکی IP خودش رو مجاز کنه. بقیه‌ی پوشه (گزارش‌ها و علامت‌های سپر) برای سپر قابل نوشتنه.
-
-**فایل‌های پوشه‌ی `app`:**
-
-<div align="center">
-
-| فایل | کارش |
-|:---:|:---:|
-| `guard.ps1` | نگهبان اصلی: فایروال، DNS، چک IP، بستن Claude |
-| `watchdog.ps1` | نگهبانِ نگهبان (SYSTEM): اگه نگهبان جواب نده، Claude رو همه‌جا می‌بنده |
-| `tray-icon.ps1` | سپر کنار ساعت، منو، پنجره‌ی گزارش و تغییر IP |
-| `launch-claude.ps1` | آیکون «Claude (VPN)»: فقط با IP درست Claude رو باز می‌کنه |
-| `installer.ps1` | پنجره‌ی نصب |
-| `setup.ps1` | کارهای اصلی نصب |
-| `uninstall.ps1` | حذف کامل |
+| `guard.ps1` | The guard: firewall, DNS, IP checks, closing Claude |
+| `watchdog.ps1` | Watchdog (SYSTEM): blocks Claude everywhere if the guard stops answering |
+| `tray-icon.ps1` | Shield next to the clock, menu, report window, allowed IPs window |
+| `launch-claude.ps1` | The "Claude (VPN)" icon: opens Claude only with the right IP |
+| `installer.ps1` | The install window |
+| `setup.ps1` | The actual install steps |
+| `uninstall.ps1` | Complete removal |
 
 </div>
 
 ---
 
 <a id="license"></a>
-## ۱۵. مجوز و سلب مسئولیت
+## 15. License and disclaimer
 
-این پروژه با مجوز **MIT** منتشر شده (فایل [LICENSE](LICENSE)). یعنی رایگانه و هر کسی می‌تونه ازش استفاده کنه، تغییرش بده و دوباره منتشرش کنه.
+Released under the **MIT** license (see [LICENSE](LICENSE)): free to use, change and share.
 
-- این ابزار **غیررسمی** است و هیچ ربطی به شرکت Anthropic نداره. اسم «Claude» متعلق به Anthropic است.
-- استفاده از Claude باید طبق [قوانین Anthropic](https://www.anthropic.com/legal) باشه. Anthropic، Claude رو فقط در [کشورهای پشتیبانی‌شده](https://www.anthropic.com/supported-countries) ارائه میده. مسئولیت نحوه‌ی استفاده، و هر پیامدی برای حسابت، با خود توئه.
-- این ابزار «همون‌طور که هست» ارائه میشه، بدون هیچ ضمانتی.
-
-</div>
+- This tool is **unofficial** and not connected to Anthropic. "Claude" is a trademark of Anthropic.
+- Your use of Claude must follow [Anthropic's terms](https://www.anthropic.com/legal). Anthropic offers Claude only in [supported countries](https://www.anthropic.com/supported-countries). How you use it, and any consequences for your account, are your own responsibility.
+- The tool is provided "as is", without any warranty.
