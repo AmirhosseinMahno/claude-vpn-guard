@@ -291,10 +291,23 @@ function Read-Handover($key) {
 
 # ---------- allowed exit IPs ----------
 function Get-AllowedExitIPs {
-    if (Test-Path $AllowedExitFile) {
-        return @(Get-Content $AllowedExitFile | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+    # Read again before believing "empty": the list may be being saved at this very moment, and an empty list closes Claude.
+    for ($try = 0; $try -lt 3; $try++) {
+        if ($try) { Start-Sleep -Milliseconds 25 }
+        $l = @()
+        try { $l = @([System.IO.File]::ReadAllLines($AllowedExitFile) | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) } catch { }
+        if ($l.Count -gt 0) { return $l }
     }
     return @()
+}
+# The list is swapped in one go (never empty or half written in between).
+function Save-AllowedExitIPs([string[]]$list) {
+    $tmp = "$AllowedExitFile.tmp"; [System.IO.File]::WriteAllLines($tmp, $list)
+    if (-not [System.IO.File]::Exists($AllowedExitFile)) { [System.IO.File]::Move($tmp, $AllowedExitFile); return }
+    for ($try = 0; $try -lt 20; $try++) {   # someone is reading it right now -> a moment later
+        try { [System.IO.File]::Replace($tmp, $AllowedExitFile, [NullString]::Value); return } catch { Start-Sleep -Milliseconds 25 }
+    }
+    [System.IO.File]::WriteAllLines($AllowedExitFile, $list); [System.IO.File]::Delete($tmp)
 }
 
 # Makes "config" admin-only (Users: read only) and moves settings of older versions into it. Needs admin.
@@ -757,7 +770,7 @@ function Set-ExitState($ok, $why, $ip, $allowed, $forGen = -1) {
     $prevOk = $sync.ExitOk; $prevWhy = $sync.Why
     # "OK" counts only for the network it was measured on (OkGen): if the network changes at this very moment,
     # the main thread has already raised NetGen and ignores this answer.
-    if ($ok) { $sync.OkGen = $forGen }
+    if ($ok) { $sync.OkGen = $forGen; $sync.LastOkIP = $ip }
     $sync.ExitIP = $ip; $sync.Why = $why; $sync.ExitOk = $ok
     if ($ok) {
         if (-not $prevOk -or $prevWhy -ne '') {
@@ -778,7 +791,7 @@ function Set-ExitState($ok, $why, $ip, $allowed, $forGen = -1) {
     if ($ip -and ($why -eq 'wrong' -or $why -eq 'split')) { if (-not $ep) { $newIP = $true } elseif (-not $ep.IPs.Contains($ip)) { [void]$ep.IPs.Add($ip); $newIP = $true } }
     switch ($why) {
         'wrong'     { Write-GuardLog "WRONG exit IP: $ip (allowed: $($allowed -join ', ')) -> Claude blocked"
-                      if ($ev -and $newIP) { Write-Event "Claude مسدود موند — IP خود VPN عوض شده: $ip (مجاز: $($allowed -join '، '))" } }
+                      if ($ev -and $newIP) { Write-Event $(if ($ip -eq $sync.LastOkIP) { "Claude مسدود موند — این IP از لیست مجاز حذف شده ($ip)" } else { "Claude مسدود موند — IP خود VPN عوض شده: $ip (مجاز: $($allowed -join '، '))" }) } }
         'split'     { Write-GuardLog "Claude's servers see a DIFFERENT IP: $ip (allowed: $($allowed -join ', ')) -> Claude blocked"
                       if ($ev -and $newIP) { Write-Event "Claude مسدود موند — سرور Claude یه IP دیگه می‌بینه: $ip" } }
         'noanswer'  { Write-GuardLog 'exit IP could not be verified (no answer through the VPN) -> Claude blocked'
@@ -1135,9 +1148,15 @@ if ($SetIP) {
     $list = @($SetIP -split '[,; ]+' | Where-Object { $_ })
     if ($list.Count -eq 0) { 'No IP given.'; exit 1 }
     foreach ($x in $list) { $t = $null; if (-not [System.Net.IPAddress]::TryParse($x, [ref]$t) -or $x -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { "Not a valid IP: $x"; exit 1 } }
-    Set-Content -Path $AllowedExitFile -Value $list
-    Write-GuardLog "allowed exit IP(s) set by user: $($list -join ', ')"
-    Write-Event "IP مجاز عوض شد: $($list -join '، ')"
+    $list = @($list | Select-Object -Unique); $before = @(Get-AllowedExitIPs)
+    try { Save-AllowedExitIPs $list } catch { "Could not save: $($_.Exception.Message)"; exit 1 }
+    Write-GuardLog "allowed exit IP(s) set by user: $($list -join ', ') (before: $($before -join ', '))"
+    $diff = @()   # what exactly changed, for the report
+    if ($before.Count) {
+        $plus = @($list | Where-Object { $before -notcontains $_ }); $minus = @($before | Where-Object { $list -notcontains $_ })
+        if ($plus.Count) { $diff += "اضافه شد: $($plus -join '، ')" }; if ($minus.Count) { $diff += "حذف شد: $($minus -join '، ')" }
+    }
+    Write-Event "IP مجاز عوض شد: $($list -join '، ')$(if ($diff.Count) { " ($($diff -join '؛ '))" })"
     "Allowed exit IP(s): $($list -join ', ')"
     exit 0
 }
@@ -1185,7 +1204,7 @@ $handed = if ($isAdmin -and $st.Present) { Read-Handover $st.Key } else { $null 
 if ($isAdmin) { Initialize-FastLock; if ($handed) { Unlock-Fast } else { Lock-Fast } }
 $sync = [hashtable]::Synchronized(@{
     Run = $true; VpnPresent = $st.Present; NetGen = 0; OkGen = 0; CheckNow = $true; IPsGen = 0; CheckedAt = [CvgWatch]::AwakeMs()
-    ExitOk = [bool]$handed; ExitIP = $handed; Why = $(if ($handed) { '' } else { 'netchange' }); ClaudeRunning = $false
+    ExitOk = [bool]$handed; ExitIP = $handed; LastOkIP = $handed; Why = $(if ($handed) { '' } else { 'netchange' }); ClaudeRunning = $false
     ProcNames = @('claude'); ExtraPaths = @(); Snap = @(); SnapTime = $null
     TraceSeen = ''; Country = ''; FullCheck = $false; TrayAsked = $false; ForcedDone = ''; RecheckCountry = $false
 })
@@ -1314,6 +1333,7 @@ while ($true) {
             $reason = if ($cause -eq 'wake') { 'کامپیوتر رفت توی حالت خواب' }
                       elseif ($cause -eq 'stale') { 'چک IP جواب نداد' }
                       elseif (-not $st.Present -or $sync.Why -eq 'novpn') { 'VPN قطع شد' }
+                      elseif ($sync.Why -eq 'wrong' -and $sync.ExitIP -eq $sync.LastOkIP) { "این IP از لیست مجاز حذف شده ($($sync.ExitIP))" }   # same server, the user changed the list
                       elseif ($sync.Why -eq 'wrong') { "IP خود VPN عوض شد ($($sync.ExitIP))" }
                       elseif ($sync.Why -eq 'split') { "سرور Claude یه IP دیگه می‌بینه ($($sync.ExitIP))" }
                       elseif ($sync.Why -eq 'noanswer') { 'VPN جواب نمیده' }

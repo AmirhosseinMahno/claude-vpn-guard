@@ -16,7 +16,7 @@ $App      = $PSScriptRoot
 $Setup    = Join-Path $App 'setup.ps1'
 $Guard    = Join-Path $App 'guard.ps1'
 $DataDir  = Join-Path $env:ProgramData 'ClaudeVpnGuard'
-$Version  = '1.3.2'
+$Version  = '1.4.0'
 $Tmp      = Join-Path $env:TEMP ("cvg-install-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $Tmp -Force | Out-Null
 
@@ -311,7 +311,7 @@ $btnCancel.add_Click({ $f.Close() })
 $btnClose.add_Click({ $f.Close() })
 $btnFinish.add_Click({
     if ($chkGuide.Checked) {
-        $g = Join-Path $env:ProgramFiles ("ClaudeVpnGuard\" + $(if ($script:L -eq 'fa') { 'README.md' } else { 'README.en.md' }))
+        $g = Join-Path $env:ProgramFiles ("ClaudeVpnGuard\" + $(if ($script:L -eq 'fa') { 'README.fa.md' } else { 'README.md' }))
         if (Test-Path $g) { Start-Process notepad.exe -ArgumentList "`"$g`"" }
     }
     $f.Close()
@@ -339,6 +339,7 @@ Set-Lang; Show-Page $p1
 
 if ($Preview) {
     # render the pages to PNG files (for the docs / testing), no install
+    $script:Existing = @(); Set-Lang   # as on a PC where it is not installed yet
     $script:Vpn = $true; $script:CurIP = '203.0.113.10'; $ipBox.Text = '203.0.113.10'; Update-Status
     $f.StartPosition = 'Manual'; $f.Location = New-Object Drawing.Point(-5000, -5000); $f.Show(); [Windows.Forms.Application]::DoEvents()
     function Save-Shot($name) { [Windows.Forms.Application]::DoEvents(); $b = New-Object Drawing.Bitmap $f.Width, $f.Height; $f.DrawToBitmap($b, (New-Object Drawing.Rectangle 0, 0, $f.Width, $f.Height)); $b.Save((Join-Path $PreviewOut "$name-$($script:L).png")); $b.Dispose() }

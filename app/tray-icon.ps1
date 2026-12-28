@@ -132,7 +132,7 @@ function Get-CountryName([string]$code) {
 function Get-ReasonText($s) {
     switch ($s.Why) {
         'ok'        { T 'VPN وصله و IP درسته' 'VPN connected, IP is correct' }
-        'wrong'     { T "IP خود VPN عوض شده: $($s.ExitIP)" "The VPN's exit IP changed: $($s.ExitIP)" }
+        'wrong'     { T "این IP توی لیست مجاز نیست: $($s.ExitIP)" "This IP is not on the allowed list: $($s.ExitIP)" }
         'novpn'     { T 'VPN وصل نیست' 'VPN is not connected' }
         'split'     { T "سرور Claude یه IP دیگه می‌بینه ($($s.ExitIP))" "Claude's server sees another IP ($($s.ExitIP))" }
         'noanswer'  { T 'VPN جواب نمیده' 'The VPN is not answering' }
@@ -176,6 +176,8 @@ public class GuardMenuRenderer : ToolStripProfessionalRenderer {
     }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
     public static void RoundCorners(IntPtr h) { int v = 2; try { DwmSetWindowAttribute(h, 33, ref v, 4); } catch { } }   // Windows 11 rounded window
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string app, string ids);
+    public static void DarkScrollBar(IntPtr h) { try { SetWindowTheme(h, "DarkMode_Explorer", null); } catch { } }
     public static void DarkTitleBar(IntPtr h, bool dark) { int v = dark ? 1 : 0; try { DwmSetWindowAttribute(h, 20, ref v, 4); } catch { } }
 }
 '@
@@ -253,7 +255,7 @@ $TxtCheck = T 'چک دوباره IP' 'Check IP again'
 $miOpen  = New-Action (T 'باز کردن Claude' 'Open Claude')
 $miFull  = New-Action (T 'بررسی کامل' 'Full check')
 $miCheck = New-Action $TxtCheck
-$miSetIP = New-Action (T 'تغییر IP مجاز…' 'Change allowed IP…')
+$miSetIP = New-Action (T 'لیست IPهای مجاز…' 'Allowed IPs…')
 $miLog   = New-Action (T 'گزارش' 'Report')
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 $miLang  = New-Action (T 'English' 'فارسی')
@@ -328,7 +330,7 @@ $miExit.add_Click({
 $tray.ContextMenuStrip = $menu
 $tray.add_DoubleClick({ Show-LogWindow })
 
-# ---------- "change allowed IP" window ----------
+# ---------- shared pieces of the windows ----------
 $GuardScript = Join-Path $PSScriptRoot 'guard.ps1'
 $AllowedFile = Join-Path $Dir 'config\allowed-exit-ips.txt'   # admin-only; the shield only reads it
 $FontName = if ($script:IsFa -and $families -contains 'Vazirmatn') { 'Vazirmatn' } else { 'Segoe UI' }
@@ -379,81 +381,190 @@ function New-GuardForm($title, $w, $h, $dark, $c) {
     return $f
 }
 
-# ---------- "change allowed IP" window ----------
+# ---------- "allowed IPs" window: a list you can add to and remove from ----------
+# Nothing changes until "Save": then Windows asks for permission once and the guard writes the whole list.
+function Get-AllowedList($status) {
+    # The file itself comes first, not the guard's status: while the guard is not running its status is empty,
+    # and saving from an empty list would quietly throw the other IPs away.
+    $l = @()
+    if (-not $Preview) { try { $l = @([System.IO.File]::ReadAllLines($AllowedFile) | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) } catch { } }
+    if ($l.Count -eq 0) { $l = @($status.Allowed | Where-Object { $_ }) }
+    return @($l | Select-Object -Unique)
+}
+function Get-ConnectedIP($status) { if ($status.ExitIP -and @('ok', 'wrong') -contains $status.Why) { return [string]$status.ExitIP }; return '' }
+# '' = fine, otherwise why this text cannot be an allowed IP
+function Get-IPProblem([string]$x) {
+    if (-not (Test-IPv4 $x) -or $x -match '(^|\.)0\d') { return (T "این IP درست نیست: $x" "This is not a valid IP: $x") }
+    # addresses inside a home/office network are never the address a website sees
+    if ($x -match '^(0|10|127)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^(22[4-9]|2[3-5]\d)\.') { return (T "این IP داخلیه، نه IP خروجی VPN: $x" "This is an internal address, not a VPN exit IP: $x") }
+    if ($x -eq (Get-ConnectedIP $script:D.Status) -and $script:D.Status.Country -eq 'IR') { return (T "این IP مال ایرانه و اضافه نشد: $x" "This IP is in Iran, so it was not added: $x") }
+    return ''
+}
+function Test-IPListChanged { return ((@($script:D.List) -join ',') -ne (@($script:D.Orig) -join ',')) }
+function Set-IPMessage([string]$text, $color) { $script:D.Err.ForeColor = $color; $script:D.Err.Text = $text }
+# Adds one or more IPs (a pasted "1.2.3.4, 5.6.7.8" works too). True = the text was accepted.
+function Add-IPToList([string]$text) {
+    $D = $script:D
+    $new = @($text -split '[,;،؛\s]+' | Where-Object { $_ })
+    if ($new.Count -eq 0) { Set-IPMessage (T 'اول یه IP بنویس.' 'Type an IP first.') $D.ErrColor; return $false }
+    foreach ($x in $new) { $p = Get-IPProblem $x; if ($p) { Set-IPMessage $p $D.ErrColor; return $false } }
+    $added = @($new | Where-Object { -not $D.List.Contains($_) } | Select-Object -Unique)
+    foreach ($x in $added) { [void]$D.List.Add($x) }
+    $D.Box.Text = ''
+    Update-IPRows
+    if ($added.Count -eq 0) { Set-IPMessage (T "این IP از قبل توی لیسته: $($new[0])" "Already in the list: $($new[0])") $D.SubColor }
+    else { $D.Rows.ScrollControlIntoView($D.Rows.Controls[$D.Rows.Controls.Count - 1]) }
+    return $true
+}
+# Draws the rows again from $D.List and sets the message and the Save button to match.
+function Update-IPRows {
+    $D = $script:D; $c = $D.Colors; $r = $c.R; $cur = Get-ConnectedIP $D.Status
+    $D.Rows.SuspendLayout()
+    foreach ($o in @($D.Rows.Controls)) { $D.Rows.Controls.Remove($o); $o.Dispose() }
+    $D.Rows.AutoScrollPosition = New-Object System.Drawing.Point(0, 0)
+    $h = S 38; $w = $D.Rows.Width - 2; if ($D.List.Count -gt 4) { $w -= [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth }
+    $y = 0
+    foreach ($ip in @($D.List)) {
+        $row = New-Object System.Windows.Forms.Panel
+        $row.SetBounds(0, $y, $w, $h); $row.BackColor = $c.Box; $row.Tag = $ip; $y += $h
+        $line = New-Object System.Windows.Forms.Label; $line.BackColor = $r.Line; $line.SetBounds((S 10), ($h - 1), ($w - (S 20)), 1)
+        $del = New-Object System.Windows.Forms.Button
+        $del.FlatStyle = 'Flat'; $del.FlatAppearance.BorderSize = 0; $del.FlatAppearance.MouseOverBackColor = $r.Hover; $del.BackColor = $c.Box
+        $del.Image = New-Glyph 'E74D' $c.Err; $del.Cursor = [System.Windows.Forms.Cursors]::Hand; $del.Tag = $ip
+        $del.AccessibleName = T "حذف $ip" "Remove $ip"; $D.Tip.SetToolTip($del, (T 'حذف از لیست' 'Remove from the list'))
+        $txt = New-Object System.Windows.Forms.Label
+        $txt.Text = $ip; $txt.Font = $D.IPFont; $txt.ForeColor = $r.Fore; $txt.RightToLeft = 'No'; $txt.AutoSize = $false
+        $tags = @(); if ($ip -eq $cur) { $tags += T 'الان وصلی' 'connected now' }; if ($D.Orig -notcontains $ip) { $tags += T 'جدید' 'new' }
+        $tag = New-RtlLabel ($tags -join ' · ') $D.TagFont $(if ($ip -eq $cur) { $script:Accent['ok'] } else { $c.Accent })
+        $bw = S 34; $iw = S 158; $tx = $w - $bw - $iw - (S 26)
+        if ($script:IsFa) {
+            $del.SetBounds((S 6), (S 3), $bw, ($h - (S 7))); $txt.SetBounds(($w - $iw - (S 10)), 0, $iw, ($h - 1)); $txt.TextAlign = 'MiddleRight'
+            $tag.SetBounds(((S 6) + $bw + (S 4)), 0, $tx, ($h - 1))
+        } else {
+            $del.SetBounds(($w - $bw - (S 6)), (S 3), $bw, ($h - (S 7))); $txt.SetBounds((S 10), 0, $iw, ($h - 1)); $txt.TextAlign = 'MiddleLeft'
+            $tag.SetBounds(((S 10) + $iw + (S 4)), 0, $tx, ($h - 1))
+        }
+        $tag.TextAlign = 'MiddleLeft'
+        # the row (with this button in it) is drawn again after the click is over, not in the middle of it
+        $del.add_Click({ param($s, $e) [void]$script:D.List.Remove([string]$s.Tag); [void]$script:D.Form.BeginInvoke([System.Action]{ Update-IPRows; [void]$script:D.Box.Focus() }) })
+        $row.Controls.AddRange(@($del, $txt, $tag, $line)); $D.Rows.Controls.Add($row)
+    }
+    $D.Rows.ResumeLayout()
+
+    $shown = if ($cur) { $cur } else { T 'نامعلوم (VPN وصل نیست)' 'unknown (VPN not connected)' }
+    $D.Cur.Text = T "IP فعلی: $shown" "Current IP: $shown"
+    $D.UseCur.Enabled = $D.UseCur.Visible = $cur -and -not $D.List.Contains($cur)   # only shown when there is something to add
+    $changed = Test-IPListChanged
+    $D.Save.Enabled = ($changed -and $D.List.Count -gt 0) -or [bool]$D.Box.Text.Trim()
+    if ($D.List.Count -eq 0) { Set-IPMessage (T 'لیست خالیه. حداقل یه IP اضافه کن.' 'The list is empty. Add at least one IP.') $c.Err }
+    elseif ($cur -and $D.Orig -contains $cur -and -not $D.List.Contains($cur)) { Set-IPMessage (T 'الان با IP حذف‌شده وصلی. اگه ذخیره کنی، Claude بسته میشه.' 'You are connected with the removed IP. If you save, Claude will be closed.') $c.Err }
+    elseif ($changed) { Set-IPMessage (T 'هنوز ذخیره نشده. با «ذخیره»، ویندوز یه بار اجازه می‌خواد (برای امنیت).' 'Not saved yet. Saving asks Windows for permission once (for safety).') $r.Sub }
+    else { Set-IPMessage '' $r.Sub }
+}
+function Save-IPList {
+    $D = $script:D
+    if ($D.Box.Text.Trim() -and -not (Add-IPToList $D.Box.Text)) { return }   # typed, but "Add" not pressed
+    $list = @($D.List)
+    if ($list.Count -eq 0) { Update-IPRows; return }
+    if (-not (Test-IPListChanged)) { $D.Form.Close(); return }
+    if ($TestSave) {
+        try { [System.IO.File]::WriteAllLines($AllowedFile, [string[]]$list) } catch { Set-IPMessage 'test save failed' $D.ErrColor; return }
+    } else {
+        # The allowed-IP file is admin-only, so no program can change it quietly. Saving runs the guard
+        # elevated (Windows asks "allow?"), and the guard itself writes the file and the report line.
+        Set-IPMessage (T 'منتظر تأیید ویندوز…' 'Waiting for Windows to confirm…') $D.SubColor; $D.Err.Refresh()
+        try {
+            $p = Start-Process conhost.exe -Verb RunAs -PassThru -ArgumentList "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$GuardScript`" -SetIP `"$($list -join ',')`""
+            [void]$p.WaitForExit(30000)
+        } catch { Set-IPMessage (T 'ذخیره نشد: اجازه‌ی ویندوز داده نشد.' 'Not saved: Windows permission was not given.') $D.ErrColor; return }
+        # check the result in the file itself (Users can read it)
+        $saved = @()
+        for ($i = 0; $i -lt 20; $i++) {
+            try { $saved = @([System.IO.File]::ReadAllLines($AllowedFile) | ForEach-Object { $_.Trim() } | Where-Object { $_ }) } catch { }
+            if (($saved -join ',') -eq ($list -join ',')) { break }
+            Start-Sleep -Milliseconds 150
+        }
+        if (($saved -join ',') -ne ($list -join ',')) { Set-IPMessage (T 'ذخیره نشد. دوباره امتحان کن.' 'Not saved. Please try again.') $D.ErrColor; return }
+    }
+    try { [System.IO.File]::WriteAllText($CheckFlag, '1') } catch { }
+    Show-Toast (T 'لیست IPهای مجاز ذخیره شد' 'Allowed IPs saved') ($list -join (T '، ' ', ')) 'Info'
+    $D.Form.Close()
+}
 function New-IPDialog($status) {
     $dark = Test-DarkTheme; $c = Get-WindowColors $dark; $r = $c.R
-    $W = 380
-    $f = New-GuardForm 'Claude VPN Guard' $W 236 $dark $c
+    $W = 440; $inner = $W - 40
+    $f = New-GuardForm 'Claude VPN Guard' $W 420 $dark $c
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.TopMost = $true
-    $script:D = @{ Status = $status; Form = $f }
-    $inner = $W - 40
+    $small = New-Object System.Drawing.Font($FontName, 8.75)
 
-    $title = New-RtlLabel (T 'IP مجاز برای Claude' 'Allowed IP for Claude') (New-Object System.Drawing.Font($FontBold, 12)) $r.Fore
+    $title = New-RtlLabel (T 'IPهای مجاز برای Claude' 'Allowed IPs for Claude') (New-Object System.Drawing.Font($FontBold, 12)) $r.Fore
     $title.SetBounds((S 20), (S 14), (S $inner), (S 30)); $title.TextAlign = 'MiddleLeft'
-    $hint = New-RtlLabel (T 'Claude فقط با این IP کار می‌کنه. برای چند IP، با کاما جدا کن.' 'Claude works only with this IP. Use commas for more.') (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
+    $hint = New-RtlLabel (T 'Claude فقط وقتی کار می‌کنه که IP تو یکی از اینها باشه.' 'Claude works only while your IP is one of these.') $small $r.Sub
     $hint.SetBounds((S 20), (S 46), (S $inner), (S 24)); $hint.TextAlign = 'MiddleLeft'
 
+    $rows = New-Object System.Windows.Forms.Panel
+    $rows.SetBounds((S 20), (S 78), (S $inner), ((S 38) * 4 + 2)); $rows.BackColor = $c.Box; $rows.BorderStyle = 'FixedSingle'; $rows.AutoScroll = $true
+    if ($dark) { $rows.add_HandleCreated({ param($sender, $e) [GuardMenuRenderer]::DarkScrollBar($sender.Handle) }) }
+
+    # add a new one: text box + button (mirrored in English)
     $box = New-Object System.Windows.Forms.TextBox
     $box.RightToLeft = 'No'; $box.Font = New-Object System.Drawing.Font('Consolas', 11.5)
-    $box.BorderStyle = 'FixedSingle'; $box.BackColor = $c.Box; $box.ForeColor = $r.Fore
-    $box.SetBounds((S 20), (S 78), (S $inner), (S 30))
-    $box.Text = if ($status.Allowed) { @($status.Allowed) -join ', ' } else { '' }
+    $box.BorderStyle = 'FixedSingle'; $box.BackColor = $c.Box; $box.ForeColor = $r.Fore; $box.AccessibleName = T 'IP جدید' 'New IP'
+    $add = New-FlatButton (T 'اضافه کن' 'Add') 100 $c.Btn $r.Fore $r.Border
+    if ($script:IsFa) { $box.SetBounds((S 128), (S 246), (S ($inner - 108)), (S 30)); $add.Location = New-Object System.Drawing.Point((S 20), (S 243)) }
+    else { $box.SetBounds((S 20), (S 246), (S ($inner - 108)), (S 30)); $add.Location = New-Object System.Drawing.Point((S ($W - 120)), (S 243)) }
 
-    $curIP = if ($status.ExitIP) { $status.ExitIP } else { T 'نامعلوم (VPN وصل نیست)' 'unknown (VPN not connected)' }
-    $cur = New-RtlLabel (T "IP فعلی: $curIP" "Current IP: $curIP") (New-Object System.Drawing.Font($FontName, 8.75)) $r.Sub
-    $cur.SetBounds((S 20), (S 116), (S $inner), (S 24)); $cur.TextAlign = 'MiddleLeft'
-    $err = New-RtlLabel '' (New-Object System.Drawing.Font($FontName, 8.75)) $c.Err
-    $err.SetBounds((S 20), (S 142), (S $inner), (S 24)); $err.TextAlign = 'MiddleLeft'
-    if (-not $TestSave) { $err.ForeColor = $r.Sub; $err.Text = T 'با «ذخیره»، ویندوز یه بار اجازه می‌خواد (برای امنیت).' 'Saving asks Windows for permission once (for safety).' }
-    $script:D.ErrColor = $c.Err
+    $cur = New-RtlLabel '' $small $r.Sub
+    $cur.SetBounds((S 20), (S 284), (S $inner), (S 24)); $cur.TextAlign = 'MiddleLeft'
+    $err = New-RtlLabel '' $small $r.Sub
+    $err.SetBounds((S 20), (S 310), (S $inner), (S 44)); $err.TextAlign = 'TopLeft'
 
-    # buttons, right to left: Save | Use current IP | Cancel
+    # buttons, right to left: Save | Cancel | Add current IP
     $save   = New-FlatButton (T 'ذخیره' 'Save') 100 $c.Accent $c.AccentFore $c.Accent
     try {   # the Windows "needs permission" shield, like every Windows button that asks for it
         $px = S 16; $ico = New-Object System.Drawing.Icon([System.Drawing.SystemIcons]::Shield, $px, $px)
         $save.Image = New-Object System.Drawing.Bitmap($ico.ToBitmap(), $px, $px)
         $save.TextImageRelation = 'ImageBeforeText'; $save.ImageAlign = 'MiddleCenter'; $save.TextAlign = 'MiddleCenter'
     } catch { }
-    $useCur = New-FlatButton (T 'همین IP فعلی' 'Use current IP') 124 $c.Btn $r.Fore $r.Border
+    $useCur = New-FlatButton (T 'اضافه کردن IP فعلی' 'Add current IP') 160 $c.Btn $r.Fore $r.Border
     $cancel = New-FlatButton (T 'انصراف' 'Cancel') 92 $c.Btn $r.Fore $r.Border
-    $x = $W - 20; $y = S 184
-    foreach ($b in $save, $useCur, $cancel) { $x -= $b.Width / $Scale; $b.Location = New-Object System.Drawing.Point((S $x), $y); $x -= 8 }
-    $useCur.Enabled = [bool]$status.ExitIP
-    $script:D.Box = $box; $script:D.Err = $err
-    $useCur.add_Click({ $script:D.Box.Text = $script:D.Status.ExitIP; [void]$script:D.Box.Focus() })
+    $x = $W - 20; $y = S 366
+    foreach ($b in $save, $cancel, $useCur) { $x -= $b.Width / $Scale; $b.Location = New-Object System.Drawing.Point((S $x), $y); $x -= 8 }
+
+    $list = New-Object System.Collections.ArrayList; $orig = @(Get-AllowedList $status); foreach ($ip in $orig) { [void]$list.Add([string]$ip) }
+    $script:D = @{ Status = $status; Form = $f; Colors = $c; ErrColor = $c.Err; SubColor = $r.Sub; List = $list; Orig = $orig
+                   Rows = $rows; Box = $box; Add = $add; Cur = $cur; Err = $err; Save = $save; UseCur = $useCur; Cancel = $cancel
+                   Tip = (New-Object System.Windows.Forms.ToolTip); IPFont = (New-Object System.Drawing.Font('Consolas', 11.5)); TagFont = $small }
+
+    $add.add_Click({ [void](Add-IPToList $script:D.Box.Text); [void]$script:D.Box.Focus() })
+    $useCur.add_Click({
+        $D = $script:D; if (-not $Preview) { $D.Status = Get-GuardStatus }
+        if (-not (Get-ConnectedIP $D.Status)) { Update-IPRows; return }
+        # while a VPN goes down, the "current" IP can for a moment be the user's own one: wait until its country is known
+        if (-not $D.Status.Country) { Set-IPMessage (T 'کشور این IP هنوز معلوم نیست. چند ثانیه دیگه دوباره بزن.' 'The country of this IP is not known yet. Try again in a few seconds.') $D.ErrColor; return }
+        $typed = $D.Box.Text; [void](Add-IPToList (Get-ConnectedIP $D.Status)); $D.Box.Text = $typed
+    })
     $cancel.add_Click({ $script:D.Form.Close() })
-    $save.add_Click({
-        $box = $script:D.Box; $err = $script:D.Err; $err.ForeColor = $script:D.ErrColor
-        $list = @($box.Text -split '[,;،\s]+' | Where-Object { $_ })
-        $bad = @($list | Where-Object { -not (Test-IPv4 $_) })
-        if ($list.Count -eq 0) { $err.Text = T 'حداقل یه IP بنویس.' 'Enter at least one IP.'; return }
-        if ($bad.Count -gt 0)  { $err.Text = T "این IP درست نیست: $($bad[0])" "This is not a valid IP: $($bad[0])"; return }
-        if ($TestSave) {
-            try { [System.IO.File]::WriteAllLines($AllowedFile, [string[]]$list) } catch { $err.Text = 'test save failed'; return }
-        } else {
-            # The allowed-IP file is admin-only, so no program can change it quietly. Saving runs the guard
-            # elevated (Windows asks "allow?"), and the guard itself writes the file and the report line.
-            $err.Text = T 'منتظر تأیید ویندوز…' 'Waiting for Windows to confirm…'; $err.Refresh()
-            try {
-                $p = Start-Process conhost.exe -Verb RunAs -PassThru -ArgumentList "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$GuardScript`" -SetIP `"$($list -join ',')`""
-                [void]$p.WaitForExit(30000)
-            } catch { $err.Text = T 'ذخیره نشد: اجازه‌ی ویندوز داده نشد.' 'Not saved: Windows permission was not given.'; return }
-            # check the result in the file itself (Users can read it)
-            $saved = @()
-            for ($i = 0; $i -lt 20; $i++) {
-                try { $saved = @([System.IO.File]::ReadAllLines($AllowedFile) | ForEach-Object { $_.Trim() } | Where-Object { $_ }) } catch { }
-                if (($saved -join ',') -eq ($list -join ',')) { break }
-                Start-Sleep -Milliseconds 150
-            }
-            if (($saved -join ',') -ne ($list -join ',')) { $err.Text = T 'ذخیره نشد. دوباره امتحان کن.' 'Not saved. Please try again.'; return }
-        }
-        try { [System.IO.File]::WriteAllText($CheckFlag, '1') } catch { }
-        Show-Toast (T 'IP مجاز ذخیره شد' 'Allowed IP saved') ($list -join (T '، ' ', ')) 'Info'
-        $script:D.Form.Close()
+    $save.add_Click({ Save-IPList })
+    # Enter adds the IP being typed; with an empty box it saves
+    $box.add_TextChanged({
+        $D = $script:D; $typed = [bool]$D.Box.Text.Trim()
+        $D.Form.AcceptButton = if ($typed) { $D.Add } else { $D.Save }
+        $D.Save.Enabled = $typed -or ($D.List.Count -gt 0 -and (Test-IPListChanged))
     })
     $f.AcceptButton = $save; $f.CancelButton = $cancel
-    $f.Controls.AddRange(@($title, $hint, $box, $cur, $err, $save, $useCur, $cancel))
-    $f.add_Shown({ $script:D.Box.SelectAll(); [void]$script:D.Box.Focus() })
+    $f.Controls.AddRange(@($title, $hint, $rows, $box, $add, $cur, $err, $save, $useCur, $cancel))
+    $f.add_Shown({ Update-IPRows; [void]$script:D.Box.Focus() })
+    if (-not $Preview) {
+        # follow the VPN while the window is open (connect to another server, then "Add current IP")
+        $t = New-Object System.Windows.Forms.Timer; $t.Interval = 1000; $script:D.Timer = $t
+        $t.add_Tick({
+            $D = $script:D; if ($D.Form.IsDisposed) { return }
+            $was = Get-ConnectedIP $D.Status; $D.Status = Get-GuardStatus
+            if ((Get-ConnectedIP $D.Status) -ne $was) { Update-IPRows }
+        })
+        $f.add_FormClosed({ $script:D.Timer.Stop(); $script:D.Timer.Dispose() }); $t.Start()
+    }
     return $f
 }
 function Show-ChangeIPDialog {
@@ -747,6 +858,7 @@ function Convert-OldEvent([string]$m) {
 $EventPhrasesEn = @(
     @('آدرس جدید Claude پیدا و بیرون از VPN مسدود شد', 'New Claude address found and blocked outside the VPN'),
     @('اینترنت یا VPN (.+?) قطع بود و با همون IP برگشت', 'the internet or VPN was down for $1, back with the same IP'),
+    @('این IP از لیست مجاز حذف شده', 'this IP was removed from the allowed list'),
     @(' \(کامپیوتر (.+?) از این مدت خواب بود\)', ' (the PC was asleep for $1 of it)'),
     @('کامپیوتر رفت توی حالت خواب', 'the PC went to sleep'),
     @('نگهبان تازه روشن شد و هنوز IP رو تأیید نکرده بود', 'the guard had just started and had not verified the IP yet'),
@@ -781,6 +893,8 @@ $EventPhrasesEn = @(
     @('IP مجاز عوض شد \(از منوی آیکون\)', 'Allowed IP changed (from the shield menu)'),
     @('IP مجاز عوض شد', 'Allowed IP changed'),
     @('IP مجاز اضافه شد', 'Allowed IP added'),
+    @('اضافه شد:', 'added:'),
+    @('حذف شد:', 'removed:'),
     @('نگهبان روشن شد', 'Guard started'),
     @('IP مجاز:', 'allowed IP:'),
     @('مجاز:', 'allowed:'),
@@ -1146,7 +1260,7 @@ function Update-Tray {
     $miStatus.Text = $title
     $miStatus.Tag  = $script:Accent[$s.State]
     $miReason.Text = if ($s.State -eq 'off') { T 'کامپیوتر رو ری‌استارت کن' 'Restart the computer' } else { Get-ReasonText $s }
-    $allowedTxt = if ($s.Allowed) { $s.Allowed -join ', ' } else { '—' }
+    $allowedTxt = if ($s.Allowed) { (@($s.Allowed) | Select-Object -First 2) -join ', ' } else { '—' }; if (@($s.Allowed).Count -gt 2) { $allowedTxt += " +$(@($s.Allowed).Count - 2)" }   # a long list would make the menu very wide
     $miIP.Text = if ($s.State -eq 'ok' -and $s.ExitIP) {
                      "IP: $($s.ExitIP)"
                  } else { T "IP مجاز: $allowedTxt" "Allowed IP: $allowedTxt" }
@@ -1211,10 +1325,10 @@ if ($Preview) {
             $menu.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $menu.Width, $menu.Height))
             $bmp.Save((Join-Path $PreviewOut "menu-$theme-$k$sfx.png"))
         }
-        # the "change allowed IP" window (shown far off-screen, then captured)
-        $dlg = New-IPDialog @{ State = 'blocked'; Why = 'wrong'; ExitIP = '198.51.100.7'; Allowed = @('203.0.113.10') }
+        # the "allowed IPs" window (shown far off-screen, then captured)
+        $dlg = New-IPDialog @{ State = 'ok'; Why = 'ok'; ExitIP = '203.0.113.10'; Country = 'NL'; Allowed = @('203.0.113.10', '198.51.100.7') }
         $dlg.StartPosition = 'Manual'; $dlg.Location = New-Object System.Drawing.Point(-5000, -5000); $dlg.ShowInTaskbar = $false
-        $dlg.Show(); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [System.Windows.Forms.Application]::DoEvents()
+        $dlg.Show(); [System.Windows.Forms.Application]::DoEvents(); [void](Add-IPToList '192.0.2.44'); Start-Sleep -Milliseconds 300; [System.Windows.Forms.Application]::DoEvents()
         $bmp = New-Object System.Drawing.Bitmap $dlg.Width, $dlg.Height
         $dlg.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle 0, 0, $dlg.Width, $dlg.Height))
         $bmp.Save((Join-Path $PreviewOut "dialog-$theme$sfx.png")); $dlg.Close()
@@ -1250,8 +1364,10 @@ if ($Preview) {
         $script:AllowedFile = Join-Path $PreviewOut 'allowed-test.txt'; $script:CheckFlag = Join-Path $PreviewOut 'flag-test'; $script:EventsFile = Join-Path $PreviewOut 'events-test.log'
         $dlg = New-IPDialog @{ State = 'ok'; Why = 'ok'; ExitIP = '203.0.113.10'; Allowed = @('203.0.113.10') }
         $dlg.StartPosition = 'Manual'; $dlg.Location = New-Object System.Drawing.Point(-5000, -5000); $dlg.ShowInTaskbar = $false; $dlg.Show()
+        [System.Windows.Forms.Application]::DoEvents()
         $script:D.Box.Text = '1.2.3'; $dlg.AcceptButton.PerformClick(); "bad input -> error: $($script:D.Err.Text)"
-        $script:D.Box.Text = '203.0.113.10, 192.0.2.44'; $dlg.AcceptButton.PerformClick()
+        $script:D.Box.Text = '192.0.2.44'; $dlg.AcceptButton.PerformClick(); "list: $($script:D.List -join ' | ')"
+        $script:D.Save.PerformClick()
         "saved file: $((Get-Content $script:AllowedFile) -join ' | ')   flag: $(Test-Path $script:CheckFlag)"
     }
     "menu size: $($menu.Width) x $($menu.Height)"

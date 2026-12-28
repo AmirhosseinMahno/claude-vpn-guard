@@ -11,7 +11,7 @@ param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'ClaudeVpnGuard')
 )
 $ErrorActionPreference = 'Stop'
-$Version = '1.3.2'
+$Version = '1.4.0'
 $src     = $PSScriptRoot
 $dataDir = Join-Path $env:ProgramData 'ClaudeVpnGuard'
 $files   = 'guard.ps1', 'watchdog.ps1', 'tray-icon.ps1', 'launch-claude.ps1', 'setup.ps1', 'uninstall.ps1', 'installer.ps1'
@@ -53,7 +53,8 @@ try {
     if ($srcFull -ne $dstFull) {
         foreach ($f in $files) { $p = Join-Path $src $f; if (Test-Path $p) { Copy-Item $p (Join-Path $InstallDir $f) -Force } }
         $root = Split-Path $src -Parent
-        foreach ($f in 'README.md', 'README.en.md', 'LICENSE') { $p = Join-Path $root $f; if (Test-Path $p) { Copy-Item $p (Join-Path $InstallDir $f) -Force } }
+        foreach ($f in 'README.md', 'README.fa.md', 'LICENSE') { $p = Join-Path $root $f; if (Test-Path $p) { Copy-Item $p (Join-Path $InstallDir $f) -Force } }
+        Remove-Item (Join-Path $InstallDir 'README.en.md') -Force -ErrorAction SilentlyContinue   # up to 1.3.2 the English guide had this name (now README.md)
     }
     Get-ChildItem $InstallDir -File | Unblock-File -ErrorAction SilentlyContinue
 
@@ -144,7 +145,7 @@ try {
     $u = $sh.CreateShortcut((Join-Path $menu 'Uninstall Claude VPN Guard.lnk'))
     $u.TargetPath = "$env:SystemRoot\System32\conhost.exe"; $u.Arguments = "--headless powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$InstallDir\uninstall.ps1`""
     $u.IconLocation = "$env:SystemRoot\System32\imageres.dll,84"; $u.WindowStyle = 7; $u.Save()
-    foreach ($g in @(@('README.md', 'Guide (فارسی).lnk'), @('README.en.md', 'Guide (English).lnk'))) {
+    foreach ($g in @(@('README.fa.md', 'Guide (فارسی).lnk'), @('README.md', 'Guide (English).lnk'))) {
         $p = Join-Path $InstallDir $g[0]
         if (Test-Path $p) { $l = $sh.CreateShortcut((Join-Path $menu $g[1])); $l.TargetPath = 'notepad.exe'; $l.Arguments = "`"$p`""; $l.Save() }
     }
